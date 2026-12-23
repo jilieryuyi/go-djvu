@@ -74,7 +74,7 @@ func (f *File) RenderPage(pageIndex int, format string, dpi float64) ([]byte, er
 	}
 }
 
-// RenderPageImage rasterizes a page at the given dpi (native INFO dpi when dpi<=0 uses RenderDPI).
+// RenderPageImage rasterizes a page at the given dpi; dpi<=0 uses the default RenderDPI (150).
 func (f *File) RenderPageImage(pageIndex int, dpi float64) (image.Image, error) {
 	p, err := f.Page(pageIndex)
 	if err != nil {
