@@ -14,8 +14,8 @@ func (p *Page) Compose() (image.Image, error) {
 		return nil, ErrParameterRequired
 	}
 	w, h := p.Info.Width, p.Info.Height
-	if w <= 0 || h <= 0 {
-		return nil, ErrINFOZeroSize
+	if err := checkRasterSize(w, h); err != nil {
+		return nil, err
 	}
 
 	bg, err := p.decodeBackground(w, h)
@@ -176,6 +176,9 @@ func scalePixmap(src *Pixmap, dw, dh int) *Pixmap {
 		return src
 	}
 	dst := NewPixmap(dw, dh, 255, 255, 255, 255)
+	if dst.W == 0 || dst.H == 0 {
+		return &Pixmap{}
+	}
 	dstImg := image.NewRGBA(image.Rect(0, 0, dw, dh))
 	xdraw.BiLinear.Scale(dstImg, dstImg.Bounds(), src.ToRGBA(), image.Rect(0, 0, src.W, src.H), draw.Src, nil)
 	copy(dst.Data, dstImg.Pix)
@@ -185,6 +188,9 @@ func scalePixmap(src *Pixmap, dw, dh int) *Pixmap {
 func pixmapFromImage(img image.Image, dw, dh int) *Pixmap {
 	b := img.Bounds()
 	pm := NewPixmap(b.Dx(), b.Dy(), 255, 255, 255, 255)
+	if pm.W == 0 || pm.H == 0 {
+		return pm
+	}
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
 			r, g, bl, a := img.At(x, y).RGBA()
