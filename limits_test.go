@@ -12,8 +12,8 @@ func TestCheckRasterSize(t *testing.T) {
 		height int
 		want   error
 	}{
-		{name: "within budget", width: 8192, height: 8192},
-		{name: "over budget", width: 8193, height: 8192, want: ErrRasterTooLarge},
+		{name: "within budget", width: 4096, height: 4096},
+		{name: "over budget", width: 4097, height: 4096, want: ErrRasterTooLarge},
 		{name: "zero width", width: 0, height: 1, want: ErrINFOZeroSize},
 		{name: "zero height", width: 1, height: 0, want: ErrINFOZeroSize},
 		{name: "negative", width: -1, height: 1, want: ErrINFOZeroSize},
