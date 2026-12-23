@@ -35,7 +35,7 @@ func main() {
 ```
 
 The package name is `djvu`. Page indices are zero-based. `RenderPageImage`
-uses the page's native INFO DPI when the requested DPI is non-positive.
+uses the default `RenderDPI` (150 DPI) when the requested DPI is non-positive.
 
 ## Supported features
 
