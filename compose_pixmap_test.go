@@ -2,6 +2,7 @@ package djvu
 
 import (
 	"image"
+	"image/color"
 	"testing"
 )
 
@@ -28,7 +29,7 @@ func TestPixmapFromImageFastPathsMatchGeneric(t *testing.T) {
 				img := image.NewRGBA(image.Rect(5, 7, 9, 10))
 				for y := 7; y < 10; y++ {
 					for x := 5; x < 9; x++ {
-						img.SetRGBA(x, y, color.RGBA{R: uint8(20*x), uint8(15*y), B: uint8(x+y), A: uint8((x+y)*17)})
+						img.SetRGBA(x, y, color.RGBA{R: uint8(20*x), G: uint8(15*y), B: uint8(x+y), A: uint8((x+y)*17)})
 					}
 				}
 				return img
@@ -40,7 +41,7 @@ func TestPixmapFromImageFastPathsMatchGeneric(t *testing.T) {
 				img := image.NewNRGBA(image.Rect(3, 4, 8, 7))
 				for y := 4; y < 7; y++ {
 					for x := 3; x < 8; x++ {
-						img.SetNRGBA(x, y, color.NRGBA{R: uint8(19*x), uint8(13*y), B: uint8(x*y), A: uint8((x+y)*13)})
+						img.SetNRGBA(x, y, color.NRGBA{R: uint8(19*x), G: uint8(13*y), B: uint8(x*y), A: uint8((x+y)*13)})
 					}
 				}
 				return img
