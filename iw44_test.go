@@ -116,6 +116,32 @@ func TestIW44MissingFirstChunk(t *testing.T) {
 	}
 }
 
+func TestIW44ColorHeaderUsesFullResolutionChroma(t *testing.T) {
+	d := NewIW44Decoder()
+	// Major-version high bit clear means three color components.
+	// IW44 v1.2 stores Cb/Cr at the same dimensions as Y.
+	chunk := []byte{0x00, 0x00, 0x02, 0x02, 0x00, 0x23, 0x00, 0x25, 0x00, 0xff, 0xff}
+	if err := d.DecodeChunk(chunk); err != nil {
+		t.Fatalf("decode color header: %v", err)
+	}
+	if !d.isColor {
+		t.Fatal("color header initialized grayscale decoder")
+	}
+	if d.chromaHalf {
+		t.Fatal("IW44 v1.2 color header unexpectedly enabled half-resolution chroma")
+	}
+	if d.cb == nil || d.cr == nil {
+		t.Fatal("color header did not initialize chroma planes")
+	}
+	wantW, wantH := d.Width, d.Height
+	if d.cb.width != wantW || d.cb.height != wantH {
+		t.Fatalf("Cb dimensions %dx%d, want %dx%d", d.cb.width, d.cb.height, wantW, wantH)
+	}
+	if d.cr.width != wantW || d.cr.height != wantH {
+		t.Fatalf("Cr dimensions %dx%d, want %dx%d", d.cr.width, d.cr.height, wantW, wantH)
+	}
+}
+
 func TestIW44GrayscaleHeaderDimensions(t *testing.T) {
 	d := NewIW44Decoder()
 	// majver bit7 set → grayscale 4×4
