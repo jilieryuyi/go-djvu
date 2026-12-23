@@ -179,9 +179,19 @@ func scalePixmap(src *Pixmap, dw, dh int) *Pixmap {
 	if dst.W == 0 || dst.H == 0 {
 		return &Pixmap{}
 	}
-	dstImg := image.NewRGBA(image.Rect(0, 0, dw, dh))
-	xdraw.BiLinear.Scale(dstImg, dstImg.Bounds(), src.ToRGBA(), image.Rect(0, 0, src.W, src.H), draw.Src, nil)
-	copy(dst.Data, dstImg.Pix)
+	// Pixmap stores tightly packed RGBA bytes, so expose its storage directly
+	// to the scaler instead of allocating source and destination RGBA copies.
+	srcImg := &image.RGBA{
+		Pix:    src.Data,
+		Stride: src.W * 4,
+		Rect:   image.Rect(0, 0, src.W, src.H),
+	}
+	dstImg := &image.RGBA{
+		Pix:    dst.Data,
+		Stride: dw * 4,
+		Rect:   image.Rect(0, 0, dw, dh),
+	}
+	xdraw.BiLinear.Scale(dstImg, dstImg.Bounds(), srcImg, srcImg.Bounds(), draw.Src, nil)
 	return dst
 }
 
