@@ -18,7 +18,7 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 
 | ID | Area | Candidate / work item | Priority | Status |
 |---|---|---|---|---|
-| PERF-001 | Benchmarks | Establish synthetic benchmarks for rotation, Pixmap scaling/conversion, Bitmap Blit and Dilate; add decoder/page benchmarks only when valid fixtures are available. | P0 | Partial — synthetic benchmarks added; execution/baseline still pending |
+| PERF-001 | Benchmarks | Establish synthetic benchmarks for rotation, Pixmap scaling/conversion, Bitmap Blit and Dilate; add decoder/page benchmarks only when valid fixtures are available. | P0 | Partial — synthetic benchmarks executed; initial baseline recorded; comparative pre-optimization data and fixture metadata still pending |
 | PERF-002 | Rotation | Replace per-pixel `image.Image.At` / `Set` calls in 180° and 90° rotations with stride-aware RGBA byte copies. Preserve non-zero source bounds and pixel orientation. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests passed, race/vet passed, benchmark comparison pending |
@@ -34,9 +34,59 @@ No before/after performance claims have been established by this roadmap yet. Re
 
 ### PERF-001
 
-- Status: in progress.
-- Initial benchmark suite is being added for synthetic image/bitmap operations.
+- Status: initial local baseline captured; comparative pre-optimization measurements are not yet available.
+- Environment reported by user: Windows/amd64, Intel(R) Xeon(R) Gold 6230R CPU @ 2.10GHz. Go version and benchmark fixture dimensions were not included in the report.
+- Command: `go test -run '^
+
+### PERF-002 — direct RGBA rotation
+
+- Replaced per-pixel `At`/`Set` calls with direct 4-byte copies using source and destination strides.
+- Added coverage for 180°, clockwise 90°, counter-clockwise 90°, and non-zero source bounds.
+- User-reported full local test, race, and vet checks pass. Comparable before/after benchmark measurements remain pending; do not treat the item as fully performance-validated.
+
+### PERF-004 — direct Pixmap scaling buffers
+
+- The BiLinear scaler now reads directly from the source Pixmap backing bytes and writes directly to the destination Pixmap backing bytes.
+- This removes the source `ToRGBA` copy, temporary destination RGBA allocation, and final copy-back.
+- Added a pixel-for-pixel test against the previous RGBA reference path.
+- User-reported full local test, race, and vet checks pass. Comparable before/after benchmark measurements remain pending.
+
+### PERF-003 — mask compositing
+
+- Precomputed destination-to-mask x/y coordinate maps to remove division from the inner pixel loop.
+- Read packed mask bytes directly rather than calling `Bitmap.Get` for every pixel.
+- Moved fallback palette lookup out of the pixel loop and use row-based destination/foreground offsets.
+- Added defensive handling for empty mask dimensions and truncated mask storage.
+
+### PERF-005 — RGBA/NRGBA conversion
+
+- Added direct row/pixel paths for `*image.RGBA` and `*image.NRGBA`, retaining the generic `image.Image` fallback.
+- The NRGBA path premultiplies RGB by alpha to match `Color.RGBA()` semantics; both fast paths produce the same opaque Pixmap representation as before.
+- An initial one-byte rounding mismatch was fixed by matching `color.NRGBA.RGBA()` 16-bit expansion and truncation exactly.
+- Added generic-reference equivalence tests using non-zero image bounds and non-opaque pixels, plus an NRGBA benchmark.
+- Correctness/race/vet validation has passed in the user-reported full local test run. Comparable before/after benchmark measurements remain pending.
+
+### PERF-007 — byte-oriented Bitmap Blit
+
+- Replaced per-pixel `Get`/`SetBlack` calls with clipped destination-byte assembly from aligned source bits.
+- Preserves OR compositing and handles negative offsets, odd widths, unaligned source/destination positions, and right/bottom clipping.
+- Added exhaustive offset/width combinations against a simple pixel-by-pixel reference implementation.
+- Correctness/race/vet validation has passed in the user-reported full local test run. Comparable before/after benchmark measurements remain pending.
+ -bench . -benchmem ./...`
+- Results (ns/op, B/op, allocs/op):
+
+| Benchmark | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| BenchmarkComposeRotation | 7,316,339 | 14,082,112 | 2 |
+| BenchmarkComposeRotationCW | 19,093,048 | 14,082,112 | 2 |
+| BenchmarkScalePixmap | 161,121,029 | 92,651,856 | 10 |
+| BenchmarkPixmapFromRGBA | 18,550,628 | 14,082,096 | 2 |
+| BenchmarkPixmapFromNRGBA | 29,764,984 | 14,082,102 | 2 |
+| BenchmarkBitmapBlit | 725,710 | 0 | 0 |
+| BenchmarkBitmapDilate | 6,764,247 | 245,808 | 2 |
+
 - Decoder and full-page benchmarks remain pending until suitable valid fixtures are identified.
+- These are current-implementation measurements only. They do not establish speedup or regression without comparable measurements from the prior implementation on the same environment and inputs.
 
 ### PERF-002 — direct RGBA rotation
 
