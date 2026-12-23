@@ -21,11 +21,11 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 | PERF-001 | Benchmarks | Establish synthetic benchmarks for rotation, Pixmap scaling/conversion, Bitmap Blit and Dilate; add decoder/page benchmarks only when valid fixtures are available. | P0 | Partial — synthetic benchmarks executed; initial baseline recorded; comparative pre-optimization data and fixture metadata still pending |
 | PERF-002 | Rotation | Replace per-pixel `image.Image.At` / `Set` calls in 180° and 90° rotations with stride-aware RGBA byte copies. Preserve non-zero source bounds and pixel orientation. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
-| PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests passed; zero-fill optimization awaiting local validation and comparable benchmark |
+| PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests and user validation pass; latest zero-fill experiment showed no measurable benefit and remains unproven |
 | PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Pending |
 | PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Implemented; reference tests passed, race/vet passed, benchmark comparison pending |
-| PERF-008 | Bitmap Dilate | Evaluate row/byte-oriented dilation against the current pixel loop; preserve 4-connected semantics and row padding. | P3 | Pending |
+| PERF-008 | Bitmap Dilate | Evaluate row/byte-oriented dilation against the current pixel loop; preserve 4-connected semantics and row padding. | P3 | Implemented; reference tests added; awaiting user local validation and benchmark |
 | PERF-009 | End-to-end | Add/extend benchmarks for Parse, BZZ, JB2, IW44, Compose and RenderPageImage using valid representative fixtures. | P2 | Pending |
 
 ## Benchmark and result log
@@ -49,7 +49,8 @@ No before/after performance claims have been established by this roadmap yet. Re
 - The BiLinear scaler reads directly from the source Pixmap backing bytes and writes directly to the destination Pixmap backing bytes, removing the source `ToRGBA` copy, temporary destination RGBA allocation, and final copy-back.
 - Added a pixel-for-pixel test against the previous RGBA reference path; the previously reported full local test, race, and vet checks passed.
 - Follow-up inspection found that `scalePixmap` initialized its destination to opaque white even though BiLinear `draw.Src` overwrites every destination pixel. It now allocates zeroed storage instead; `NewPixmap` also avoids explicitly rewriting the zeroed allocation.
-- This latest zero-fill change is awaiting user local correctness/race/vet validation and a repeat of `BenchmarkScalePixmap` on the recorded Windows/amd64 environment. No performance gain is claimed yet.
+- User re-ran `go test ./...`, `go test -race ./...`, and `go vet ./...` after the zero-fill change; all passed.
+- Repeat `BenchmarkScalePixmap` on the same reported Windows/amd64 machine: 163,129,786 ns/op, 92,652,590 B/op, 11 allocs/op, versus the prior recorded 161,121,029 ns/op, 92,651,856 B/op, 10 allocs/op. This single run does not establish a regression, but it provides no evidence of improvement; the zero-fill experiment is not counted as a demonstrated optimization.
 
 ### PERF-003 — mask compositing
 
@@ -86,7 +87,8 @@ No before/after performance claims have been established by this roadmap yet. Re
 | BenchmarkBitmapDilate | 6,764,247 | 245,808 | 2 |
 
 - Decoder and full-page benchmarks remain pending until suitable valid fixtures are identified.
-- Current focus: remove redundant destination initialization in `scalePixmap`; compare the next `BenchmarkScalePixmap` run against the recorded 161,121,029 ns/op, 92,651,856 B/op, 10 allocs/op baseline. This is a same-code-path follow-up baseline, not a pre-original-optimization measurement.
+- `BenchmarkScalePixmap` follow-up measurement after the zero-fill experiment: 163,129,786 ns/op, 92,652,590 B/op, 11 allocs/op. Compared with the immediately preceding run (161,121,029 ns/op, 92,651,856 B/op, 10 allocs/op), this is approximately +1.25% time, +734 B/op, and +1 alloc/op. Treat as inconclusive single-run variation, not a proven regression or speedup.
+- This is a same-code-path follow-up measurement, not a pre-original-optimization measurement.
 - These are current-implementation measurements only. They do not establish speedup or regression without comparable measurements from the prior implementation on the same environment and inputs.
 
 ### PERF-002 — direct RGBA rotation
@@ -123,3 +125,12 @@ No before/after performance claims have been established by this roadmap yet. Re
 - Preserves OR compositing and handles negative offsets, odd widths, unaligned source/destination positions, and right/bottom clipping.
 - Added exhaustive offset/width combinations against a simple pixel-by-pixel reference implementation.
 - Correctness/race/vet validation has passed in the user-reported full local test run. Comparable before/after benchmark measurements remain pending.
+
+
+### PERF-008 — packed-row Bitmap dilation
+
+- Replaced per-pixel Get/SetBlack dilation with byte-oriented operations over packed MSB-first rows.
+- Each output byte combines the source byte, its horizontal bit neighbors (including cross-byte carries), and the corresponding bytes from the preceding/following rows.
+- The final partial byte is masked during expansion so padding bits cannot bleed into valid pixels; original padding bits remain preserved as in the pixel-reference behavior.
+- Added reference-equivalence tests across boundary widths, multiple heights, deliberately set padding bits, source immutability, independent result storage, and empty dimensions.
+- Awaiting user local go test, race, vet, and BenchmarkBitmapDilate results; no performance claim yet.
