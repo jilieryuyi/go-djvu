@@ -57,7 +57,7 @@ No before/after performance claims have been established by this roadmap yet. Re
 - Read packed mask bytes directly rather than calling `Bitmap.Get` for every pixel.
 - Moved fallback palette lookup out of the pixel loop and use row-based destination/foreground offsets.
 - Added defensive handling for empty mask dimensions and truncated mask storage.
-- Correctness and benchmark validation remain pending.
+- The first validation exposed a one-byte rounding mismatch in the NRGBA fast path. The conversion now mirrors `color.NRGBA.RGBA()` 16-bit expansion and truncation exactly; rerun correctness, race, vet, and benchmark validation before marking this item validated.
 
 ### PERF-005 — RGBA/NRGBA conversion
 
