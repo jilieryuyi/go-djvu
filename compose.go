@@ -249,10 +249,12 @@ func pixmapFromImage(img image.Image, dw, dh int) *Pixmap {
 			dstOff := y * pm.W * 4
 			for x := 0; x < b.Dx(); x++ {
 				si, di := srcOff+x*4, dstOff+x*4
-				a := uint16(src.Pix[si+3])
-				pm.Data[di] = byte(uint16(src.Pix[si]) * a / 255)
-				pm.Data[di+1] = byte(uint16(src.Pix[si+1]) * a / 255)
-				pm.Data[di+2] = byte(uint16(src.Pix[si+2]) * a / 255)
+				a := uint32(src.Pix[si+3])
+				// Match color.NRGBA.RGBA exactly: expand each 8-bit channel
+				// to 16 bits before multiplying by alpha, then keep the high byte.
+				pm.Data[di] = byte((uint32(src.Pix[si]) * 0x101 * a / 0xff) >> 8)
+				pm.Data[di+1] = byte((uint32(src.Pix[si+1]) * 0x101 * a / 0xff) >> 8)
+				pm.Data[di+2] = byte((uint32(src.Pix[si+2]) * 0x101 * a / 0xff) >> 8)
 				pm.Data[di+3] = 255
 			}
 		}
