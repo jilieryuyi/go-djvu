@@ -20,7 +20,9 @@ func NewPixmap(w, h int, r, g, b, a byte) *Pixmap {
 		return &Pixmap{}
 	}
 	data := make([]byte, pixels*4)
-	if r == g && g == b && b == a {
+	if r == 0 && g == 0 && b == 0 && a == 0 {
+		// make already returns zeroed storage; avoid a redundant full-buffer pass.
+	} else if r == g && g == b && b == a {
 		for i := range data {
 			data[i] = r
 		}
