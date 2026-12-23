@@ -189,6 +189,9 @@ func parseZone(data []byte, pos *int, parent, prev *zoneCtx, full string, pageHe
 	if nChildren < 0 {
 		nChildren = 0
 	}
+	if nChildren > *remaining {
+		return TextZone{}, ErrTextTooManyZones
+	}
 
 	ctx := &zoneCtx{x: x, y: y, w: w, h: h, textStart: textStart, textLen: textLen}
 	z := TextZone{
