@@ -21,7 +21,7 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 | PERF-001 | Benchmarks | Establish synthetic benchmarks for rotation, Pixmap scaling/conversion, Bitmap Blit and Dilate; add decoder/page benchmarks only when valid fixtures are available. | P0 | Partial — synthetic benchmarks executed; initial baseline recorded; comparative pre-optimization data and fixture metadata still pending |
 | PERF-002 | Rotation | Replace per-pixel `image.Image.At` / `Set` calls in 180° and 90° rotations with stride-aware RGBA byte copies. Preserve non-zero source bounds and pixel orientation. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
-| PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests passed, race/vet passed, benchmark comparison pending |
+| PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests passed; zero-fill optimization awaiting local validation and comparable benchmark |
 | PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Pending |
 | PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Implemented; reference tests passed, race/vet passed, benchmark comparison pending |
@@ -46,10 +46,10 @@ No before/after performance claims have been established by this roadmap yet. Re
 
 ### PERF-004 — direct Pixmap scaling buffers
 
-- The BiLinear scaler now reads directly from the source Pixmap backing bytes and writes directly to the destination Pixmap backing bytes.
-- This removes the source `ToRGBA` copy, temporary destination RGBA allocation, and final copy-back.
-- Added a pixel-for-pixel test against the previous RGBA reference path.
-- User-reported full local test, race, and vet checks pass. Comparable before/after benchmark measurements remain pending.
+- The BiLinear scaler reads directly from the source Pixmap backing bytes and writes directly to the destination Pixmap backing bytes, removing the source `ToRGBA` copy, temporary destination RGBA allocation, and final copy-back.
+- Added a pixel-for-pixel test against the previous RGBA reference path; the previously reported full local test, race, and vet checks passed.
+- Follow-up inspection found that `scalePixmap` initialized its destination to opaque white even though BiLinear `draw.Src` overwrites every destination pixel. It now allocates zeroed storage instead; `NewPixmap` also avoids explicitly rewriting the zeroed allocation.
+- This latest zero-fill change is awaiting user local correctness/race/vet validation and a repeat of `BenchmarkScalePixmap` on the recorded Windows/amd64 environment. No performance gain is claimed yet.
 
 ### PERF-003 — mask compositing
 
@@ -86,6 +86,7 @@ No before/after performance claims have been established by this roadmap yet. Re
 | BenchmarkBitmapDilate | 6,764,247 | 245,808 | 2 |
 
 - Decoder and full-page benchmarks remain pending until suitable valid fixtures are identified.
+- Current focus: remove redundant destination initialization in `scalePixmap`; compare the next `BenchmarkScalePixmap` run against the recorded 161,121,029 ns/op, 92,651,856 B/op, 10 allocs/op baseline. This is a same-code-path follow-up baseline, not a pre-original-optimization measurement.
 - These are current-implementation measurements only. They do not establish speedup or regression without comparable measurements from the prior implementation on the same environment and inputs.
 
 ### PERF-002 — direct RGBA rotation
