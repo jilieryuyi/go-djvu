@@ -129,6 +129,35 @@ func benchmarkIW44ColorDecoder(w, h int) *IW44Decoder {
 	return d
 }
 
+func benchmarkIW44ChromaHalfDecoder(w, h int) *IW44Decoder {
+	d := benchmarkIW44Decoder(w, h)
+	d.isColor = true
+	d.chromaHalf = true
+	cw, ch := divCeil(w, 2), divCeil(h, 2)
+	d.cb = newPlaneDecoder(cw, ch)
+	d.cr = newPlaneDecoder(cw, ch)
+	for blockIndex := range d.cb.blocks {
+		for i := range d.cb.blocks[blockIndex] {
+			d.cb.blocks[blockIndex][i] = int16((i*11+blockIndex*7)%257 - 128)
+			d.cr.blocks[blockIndex][i] = int16((i*13+blockIndex*5)%257 - 128)
+		}
+	}
+	return d
+}
+
+func BenchmarkIW44ChromaHalfPixmapSubsample(b *testing.B) {
+	for _, subsample := range []int{1, 2, 4, 8} {
+		b.Run(fmt.Sprintf("%dx", subsample), func(b *testing.B) {
+			dec := benchmarkIW44ChromaHalfDecoder(1600, 2200)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_, _ = dec.PixmapSubsample(subsample)
+			}
+		})
+	}
+}
+
 func BenchmarkIW44ColorPixmapSubsample(b *testing.B) {
 	for _, subsample := range []int{1, 2, 4, 8} {
 		b.Run(fmt.Sprintf("%dx", subsample), func(b *testing.B) {
