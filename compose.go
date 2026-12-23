@@ -228,11 +228,40 @@ func pixmapFromImage(img image.Image, dw, dh int) *Pixmap {
 	if pm.W == 0 || pm.H == 0 {
 		return pm
 	}
-	for y := b.Min.Y; y < b.Max.Y; y++ {
-		for x := b.Min.X; x < b.Max.X; x++ {
-			r, g, bl, a := img.At(x, y).RGBA()
-			pm.SetRGB(x-b.Min.X, y-b.Min.Y, uint8(r>>8), uint8(g>>8), uint8(bl>>8))
-			_ = a
+
+	switch src := img.(type) {
+	case *image.RGBA:
+		// RGBA stores premultiplied channels, matching the values returned by
+		// Color.RGBA() in the generic path. Copy RGB and make the Pixmap opaque.
+		for y := 0; y < b.Dy(); y++ {
+			srcOff := src.PixOffset(b.Min.X, b.Min.Y+y)
+			dstOff := y * pm.W * 4
+			for x := 0; x < b.Dx(); x++ {
+				si, di := srcOff+x*4, dstOff+x*4
+				pm.Data[di], pm.Data[di+1], pm.Data[di+2], pm.Data[di+3] =
+					src.Pix[si], src.Pix[si+1], src.Pix[si+2], 255
+			}
+		}
+	case *image.NRGBA:
+		// NRGBA is straight-alpha; Color.RGBA() premultiplies its channels.
+		for y := 0; y < b.Dy(); y++ {
+			srcOff := src.PixOffset(b.Min.X, b.Min.Y+y)
+			dstOff := y * pm.W * 4
+			for x := 0; x < b.Dx(); x++ {
+				si, di := srcOff+x*4, dstOff+x*4
+				a := uint16(src.Pix[si+3])
+				pm.Data[di] = byte(uint16(src.Pix[si]) * a / 255)
+				pm.Data[di+1] = byte(uint16(src.Pix[si+1]) * a / 255)
+				pm.Data[di+2] = byte(uint16(src.Pix[si+2]) * a / 255)
+				pm.Data[di+3] = 255
+			}
+		}
+	default:
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				r, g, bl, _ := img.At(x, y).RGBA()
+				pm.SetRGB(x-b.Min.X, y-b.Min.Y, uint8(r>>8), uint8(g>>8), uint8(bl>>8))
+			}
 		}
 	}
 	if pm.W == dw && pm.H == dh {
