@@ -52,39 +52,63 @@ func (p *Page) Compose() (image.Image, error) {
 	}
 
 	mw, mh := mask.W, mask.H
-	for y := 0; y < h; y++ {
-		my := y
-		if mh != h && mh > 0 {
-			my = y * mh / h
+	if mw <= 0 || mh <= 0 {
+		return applyRotation(dst, p.Info.Rotation), nil
+	}
+
+	// Map destination coordinates to mask coordinates once. The mask is
+	// commonly smaller than the page, so avoid division in the pixel loop.
+	xMap := make([]int, w)
+	if mw == w {
+		for x := range xMap {
+			xMap[x] = x
 		}
-		for x := 0; x < w; x++ {
-			mx := x
-			if mw != w && mw > 0 {
-				mx = x * mw / w
-			}
-			if mx < 0 || my < 0 || mx >= mw || my >= mh {
+	} else {
+		for x := range xMap {
+			xMap[x] = x * mw / w
+		}
+	}
+	yMap := make([]int, h)
+	if mh == h {
+		for y := range yMap {
+			yMap[y] = y
+		}
+	} else {
+		for y := range yMap {
+			yMap[y] = y * mh / h
+		}
+	}
+
+	maskStride := mask.RowStride()
+	fallbackR, fallbackG, fallbackB := byte(0), byte(0), byte(0)
+	if fg == nil && len(fgPalette.Colors) > 0 {
+		fallbackR, fallbackG, fallbackB = fgPalette.ColorAt(0)
+	}
+	for y, my := range yMap {
+		if my < 0 || my >= mh {
+			continue
+		}
+		maskRow := my * maskStride
+		dstRow := y * dst.Stride
+		fgRow := y * fg.W * 4
+		for x, mx := range xMap {
+			if mx < 0 || mx >= mw {
 				continue
 			}
-			if !mask.Get(mx, my) {
+			maskByte := maskRow + mx/8
+			if maskByte >= len(mask.Data) || mask.Data[maskByte]&(1<<uint(7-mx%8)) == 0 {
 				continue
 			}
-			var r, g, b byte
+
+			r, g, b := fallbackR, fallbackG, fallbackB
 			if fg != nil {
-				off := (y*fg.W + x) * 4
+				off := fgRow + x*4
 				if off+2 < len(fg.Data) {
 					r, g, b = fg.Data[off], fg.Data[off+1], fg.Data[off+2]
 				}
-			} else if len(fgPalette.Colors) > 0 {
-				// Without per-blit map, use first/default palette color.
-				r, g, b = fgPalette.ColorAt(0)
-			} else {
-				r, g, b = 0, 0, 0
 			}
-			i := (y*w + x) * 4
-			dst.Pix[i+0] = r
-			dst.Pix[i+1] = g
-			dst.Pix[i+2] = b
-			dst.Pix[i+3] = 255
+			i := dstRow + x*4
+			dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = r, g, b, 255
 		}
 	}
 	return applyRotation(dst, p.Info.Rotation), nil
