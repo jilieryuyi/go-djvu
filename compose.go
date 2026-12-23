@@ -1,0 +1,245 @@
+package djvu
+
+import (
+	"image"
+	"image/color"
+	"image/draw"
+
+	xdraw "golang.org/x/image/draw"
+)
+
+// Compose renders the page to an RGBA image at native INFO resolution (pre-rotation).
+func (p *Page) Compose() (image.Image, error) {
+	if p == nil {
+		return nil, ErrParameterRequired
+	}
+	w, h := p.Info.Width, p.Info.Height
+	if w <= 0 || h <= 0 {
+		return nil, ErrINFOZeroSize
+	}
+
+	bg, err := p.decodeBackground(w, h)
+	if err != nil {
+		return nil, err
+	}
+	fg, err := p.decodeForeground(w, h)
+	if err != nil {
+		return nil, err
+	}
+	mask, err := p.decodeMask()
+	if err != nil {
+		return nil, err
+	}
+
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	if bg != nil {
+		draw.Draw(dst, dst.Bounds(), bg.ToRGBA(), image.Point{}, draw.Src)
+	} else {
+		draw.Draw(dst, dst.Bounds(), &image.Uniform{C: color.White}, image.Point{}, draw.Src)
+	}
+
+	if mask == nil {
+		if bg != nil {
+			return applyRotation(dst, p.Info.Rotation), nil
+		}
+		// photo-only already handled via bg; if still nil, white page
+		return applyRotation(dst, p.Info.Rotation), nil
+	}
+
+	fgPalette := FgbzPalette{}
+	if c := p.findChunk("FGbz"); c != nil {
+		fgPalette = ParseFgbz(c.Data)
+	}
+
+	mw, mh := mask.W, mask.H
+	for y := 0; y < h; y++ {
+		my := y
+		if mh != h && mh > 0 {
+			my = y * mh / h
+		}
+		for x := 0; x < w; x++ {
+			mx := x
+			if mw != w && mw > 0 {
+				mx = x * mw / w
+			}
+			if mx < 0 || my < 0 || mx >= mw || my >= mh {
+				continue
+			}
+			if !mask.Get(mx, my) {
+				continue
+			}
+			var r, g, b byte
+			if fg != nil {
+				off := (y*fg.W + x) * 4
+				if off+2 < len(fg.Data) {
+					r, g, b = fg.Data[off], fg.Data[off+1], fg.Data[off+2]
+				}
+			} else if len(fgPalette.Colors) > 0 {
+				// Without per-blit map, use first/default palette color.
+				r, g, b = fgPalette.ColorAt(0)
+			} else {
+				r, g, b = 0, 0, 0
+			}
+			i := (y*w + x) * 4
+			dst.Pix[i+0] = r
+			dst.Pix[i+1] = g
+			dst.Pix[i+2] = b
+			dst.Pix[i+3] = 255
+		}
+	}
+	return applyRotation(dst, p.Info.Rotation), nil
+}
+
+func (p *Page) decodeBackground(pageW, pageH int) (*Pixmap, error) {
+	chunks := p.findChunks("BG44")
+	if len(chunks) == 0 {
+		// JPEG background
+		if c := p.findChunk("BGjp"); c != nil {
+			img, err := decodeJPEGBytes(c.Data)
+			if err != nil {
+				return nil, err
+			}
+			return pixmapFromImage(img, pageW, pageH), nil
+		}
+		// photo forms
+		for _, id := range []string{"BM44", "PM44"} {
+			chunks = p.findChunks(id)
+			if len(chunks) > 0 {
+				break
+			}
+		}
+	}
+	if len(chunks) == 0 {
+		return nil, nil
+	}
+	dec := NewIW44Decoder()
+	for _, ch := range chunks {
+		if err := dec.DecodeChunk(ch); err != nil {
+			return nil, err
+		}
+	}
+	pm, err := dec.Pixmap()
+	if err != nil {
+		return nil, err
+	}
+	if pm.W == pageW && pm.H == pageH {
+		return pm, nil
+	}
+	return scalePixmap(pm, pageW, pageH), nil
+}
+
+func (p *Page) decodeForeground(pageW, pageH int) (*Pixmap, error) {
+	chunks := p.findChunks("FG44")
+	if len(chunks) == 0 {
+		if c := p.findChunk("FGjp"); c != nil {
+			img, err := decodeJPEGBytes(c.Data)
+			if err != nil {
+				return nil, err
+			}
+			return pixmapFromImage(img, pageW, pageH), nil
+		}
+		return nil, nil
+	}
+	dec := NewIW44Decoder()
+	for _, ch := range chunks {
+		if err := dec.DecodeChunk(ch); err != nil {
+			return nil, err
+		}
+	}
+	pm, err := dec.Pixmap()
+	if err != nil {
+		return nil, err
+	}
+	if pm.W == pageW && pm.H == pageH {
+		return pm, nil
+	}
+	return scalePixmap(pm, pageW, pageH), nil
+}
+
+func (p *Page) decodeMask() (*Bitmap, error) {
+	if c := p.findChunk("Sjbz"); c != nil {
+		dict, err := p.pageDict()
+		if err != nil {
+			return nil, err
+		}
+		return DecodeJb2(c.Data, dict)
+	}
+	// Smmr (G4) not yet implemented
+	return nil, nil
+}
+
+func scalePixmap(src *Pixmap, dw, dh int) *Pixmap {
+	if src == nil || dw <= 0 || dh <= 0 {
+		return src
+	}
+	if src.W == dw && src.H == dh {
+		return src
+	}
+	dst := NewPixmap(dw, dh, 255, 255, 255, 255)
+	dstImg := image.NewRGBA(image.Rect(0, 0, dw, dh))
+	xdraw.BiLinear.Scale(dstImg, dstImg.Bounds(), src.ToRGBA(), image.Rect(0, 0, src.W, src.H), draw.Src, nil)
+	copy(dst.Data, dstImg.Pix)
+	return dst
+}
+
+func pixmapFromImage(img image.Image, dw, dh int) *Pixmap {
+	b := img.Bounds()
+	pm := NewPixmap(b.Dx(), b.Dy(), 255, 255, 255, 255)
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, a := img.At(x, y).RGBA()
+			pm.SetRGB(x-b.Min.X, y-b.Min.Y, uint8(r>>8), uint8(g>>8), uint8(bl>>8))
+			_ = a
+		}
+	}
+	if pm.W == dw && pm.H == dh {
+		return pm
+	}
+	return scalePixmap(pm, dw, dh)
+}
+
+func applyRotation(src *image.RGBA, rot int) image.Image {
+	switch rot {
+	case Rotation180:
+		return rotate180(src)
+	case RotationCW:
+		return rotateCW90(src)
+	case RotationCCW:
+		return rotateCCW90(src)
+	default:
+		return src
+	}
+}
+
+func rotate180(src *image.RGBA) *image.RGBA {
+	w, h := src.Bounds().Dx(), src.Bounds().Dy()
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			dst.Set(w-1-x, h-1-y, src.At(x, y))
+		}
+	}
+	return dst
+}
+
+func rotateCW90(src *image.RGBA) *image.RGBA {
+	w, h := src.Bounds().Dx(), src.Bounds().Dy()
+	dst := image.NewRGBA(image.Rect(0, 0, h, w))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			dst.Set(h-1-y, x, src.At(x, y))
+		}
+	}
+	return dst
+}
+
+func rotateCCW90(src *image.RGBA) *image.RGBA {
+	w, h := src.Bounds().Dx(), src.Bounds().Dy()
+	dst := image.NewRGBA(image.Rect(0, 0, h, w))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			dst.Set(y, w-1-x, src.At(x, y))
+		}
+	}
+	return dst
+}

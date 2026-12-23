@@ -1,0 +1,175 @@
+package djvu
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestIW44DecodeEmptyChunk(t *testing.T) {
+	d := NewIW44Decoder()
+	if err := d.DecodeChunk(nil); !errors.Is(err, ErrIW44ChunkTooShort) {
+		t.Fatalf("got %v, want ErrIW44ChunkTooShort", err)
+	}
+}
+
+func TestIW44DecodeTruncatedHeader(t *testing.T) {
+	d := NewIW44Decoder()
+	err := d.DecodeChunk([]byte{0x00, 0x01})
+	if !errors.Is(err, ErrIW44HeaderTooShort) {
+		t.Fatalf("got %v, want ErrIW44HeaderTooShort", err)
+	}
+}
+
+func TestIW44ImageBeforeDecode(t *testing.T) {
+	d := NewIW44Decoder()
+	_, err := d.Image()
+	if !errors.Is(err, ErrIW44MissingCodec) {
+		t.Fatalf("got %v, want ErrIW44MissingCodec", err)
+	}
+}
+
+func TestIW44PixmapSubsampleZero(t *testing.T) {
+	d := NewIW44Decoder()
+	_, err := d.PixmapSubsample(0)
+	if !errors.Is(err, ErrIW44InvalidSubsample) {
+		t.Fatalf("got %v, want ErrIW44InvalidSubsample", err)
+	}
+}
+
+func TestIW44DecodeChunkRejectsSerialSkip(t *testing.T) {
+	d := NewIW44Decoder()
+	header := []byte{0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x01, 0x00}
+	if err := d.DecodeChunk(header); err != nil {
+		t.Fatalf("first chunk: %v", err)
+	}
+	err := d.DecodeChunk([]byte{0x03, 0x04})
+	if !errors.Is(err, ErrIW44UnexpectedSerial) {
+		t.Fatalf("got %v, want ErrIW44UnexpectedSerial", err)
+	}
+}
+
+func TestIW44DecodeChunkRejectsSerialRepeat(t *testing.T) {
+	d := NewIW44Decoder()
+	header := []byte{0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x01, 0x00}
+	if err := d.DecodeChunk(header); err != nil {
+		t.Fatalf("first chunk: %v", err)
+	}
+	if err := d.DecodeChunk([]byte{0x01, 0x04}); err != nil {
+		t.Fatalf("serial=1: %v", err)
+	}
+	err := d.DecodeChunk([]byte{0x01, 0x04})
+	if !errors.Is(err, ErrIW44UnexpectedSerial) {
+		t.Fatalf("got %v, want ErrIW44UnexpectedSerial", err)
+	}
+}
+
+func TestIW44DecodeChunkZpShortTolerance(t *testing.T) {
+	d := NewIW44Decoder()
+	header := []byte{0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x01, 0x00}
+	if err := d.DecodeChunk(header); err != nil {
+		t.Fatalf("first chunk: %v", err)
+	}
+	if err := d.DecodeChunk([]byte{0x01, 0x04}); err != nil {
+		t.Fatalf("serial=1 empty payload: %v", err)
+	}
+	if err := d.DecodeChunk([]byte{0x02, 0x04}); err != nil {
+		t.Fatalf("serial=2 empty payload: %v", err)
+	}
+	if _, err := d.Pixmap(); err != nil {
+		t.Fatalf("pixmap: %v", err)
+	}
+}
+
+func TestIW44ZeroDimensionRejected(t *testing.T) {
+	d := NewIW44Decoder()
+	// 1×0 image
+	chunk := []byte{0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00, 0x00, 0xff, 0xff}
+	err := d.DecodeChunk(chunk)
+	if !errors.Is(err, ErrIW44ZeroDimension) {
+		t.Fatalf("got %v, want ErrIW44ZeroDimension", err)
+	}
+}
+
+func TestIW44ImageTooLargeRejected(t *testing.T) {
+	d := NewIW44Decoder()
+	// 8193×8193 > 64MP
+	chunk := []byte{
+		0x00, 0x00, 0x00, 0x02,
+		0x20, 0x01, // w=8193
+		0x20, 0x01, // h=8193
+		0x00,
+		0xff, 0xff,
+	}
+	err := d.DecodeChunk(chunk)
+	if !errors.Is(err, ErrIW44ImageTooLarge) {
+		t.Fatalf("got %v, want ErrIW44ImageTooLarge", err)
+	}
+}
+
+func TestIW44MissingFirstChunk(t *testing.T) {
+	d := NewIW44Decoder()
+	err := d.DecodeChunk([]byte{0x01, 0x01, 0xff, 0xff})
+	if !errors.Is(err, ErrIW44MissingFirstChunk) {
+		t.Fatalf("got %v, want ErrIW44MissingFirstChunk", err)
+	}
+}
+
+func TestIW44GrayscaleHeaderDimensions(t *testing.T) {
+	d := NewIW44Decoder()
+	// majver bit7 set → grayscale 4×4
+	chunk := []byte{0x00, 0x00, 0x80, 0x02, 0x00, 0x04, 0x00, 0x04, 0x00, 0xff, 0xff}
+	if err := d.DecodeChunk(chunk); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if d.Width != 4 || d.Height != 4 {
+		t.Fatalf("dims %dx%d, want 4x4", d.Width, d.Height)
+	}
+	pm, err := d.Pixmap()
+	if err != nil {
+		t.Fatalf("pixmap: %v", err)
+	}
+	if pm.W != 4 || pm.H != 4 || len(pm.Data) != 64 {
+		t.Fatalf("pixmap %dx%d len=%d", pm.W, pm.H, len(pm.Data))
+	}
+}
+
+func TestIW44YCbCrRow(t *testing.T) {
+	y := []int16{0, 64, -64}
+	cb := []int16{0, 32, -32}
+	cr := []int16{0, 16, -16}
+	out := make([]byte, 12)
+	ycbcrRowFromI16(y, cb, cr, out)
+	for i := 0; i < 3; i++ {
+		if out[i*4+3] != 255 {
+			t.Fatalf("alpha[%d]=%d", i, out[i*4+3])
+		}
+	}
+}
+
+func TestIW44ZigzagInvBijection(t *testing.T) {
+	seen := make(map[uint16]bool)
+	for i := 0; i < 1024; i++ {
+		r := zigzagRow(i)
+		c := zigzagCol(i)
+		idx := zigzagInv[r*32+c]
+		if seen[idx] {
+			t.Fatalf("duplicate zigzag index %d", idx)
+		}
+		seen[idx] = true
+		if int(idx) != i {
+			t.Fatalf("zigzagInv mismatch at %d: got %d", i, idx)
+		}
+	}
+}
+
+func TestIW44PixmapToRGBA(t *testing.T) {
+	pm := NewPixmap(2, 2, 10, 20, 30, 255)
+	img := pm.ToRGBA()
+	if img.Bounds().Dx() != 2 || img.Bounds().Dy() != 2 {
+		t.Fatalf("bounds %v", img.Bounds())
+	}
+	c := img.RGBAAt(0, 0)
+	if c.R != 10 || c.G != 20 || c.B != 30 || c.A != 255 {
+		t.Fatalf("pixel %v", c)
+	}
+}
