@@ -70,8 +70,8 @@ func (b *Bitmap) Blit(dx, dy int, src *Bitmap) {
 		return
 	}
 
-	// Clip in source coordinates first so each copied source byte contributes
-	// to at most two destination bytes, regardless of horizontal alignment.
+	// Clip in source coordinates so each destination byte is assembled from
+	// at most two source bytes, independent of either bitmap's bit alignment.
 	sx0, sx1 := 0, src.W
 	if dx < 0 {
 		sx0 = -dx
@@ -95,31 +95,33 @@ func (b *Bitmap) Blit(dx, dy int, src *Bitmap) {
 	}
 
 	srcStride, dstStride := src.RowStride(), b.RowStride()
-	firstByte, lastByte := sx0/8, (sx1-1)/8
+	firstDstByte := (dx + sx0) / 8
+	lastDstByte := (dx + sx1 - 1) / 8
 	for sy := sy0; sy < sy1; sy++ {
 		srcRow := sy * srcStride
 		dstRow := (dy + sy) * dstStride
-		for sb := firstByte; sb <= lastByte; sb++ {
-			v := src.Data[srcRow+sb]
-			lo := 0
-			if sb == firstByte {
-				lo = sx0 & 7
+		for db := firstDstByte; db <= lastDstByte; db++ {
+			x0 := db * 8
+			if clipped := dx + sx0; x0 < clipped {
+				x0 = clipped
 			}
-			hi := 8
-			if sb == lastByte && sx1&7 != 0 {
-				hi = sx1 & 7
-			}
-			v &= byte(0xff>>uint(lo)) & byte(0xff<<uint(8-hi))
-			if v == 0 {
-				continue
+			x1 := (db+1)*8
+			if clipped := dx + sx1; x1 > clipped {
+				x1 = clipped
 			}
 
-			dstX := dx + sb*8 + lo
-			dstByte, bitOffset := dstX/8, uint(dstX&7)
-			dst.Data[dstRow+dstByte] |= v >> bitOffset
-			if bitOffset != 0 && dstByte+1 < dstStride {
-				dst.Data[dstRow+dstByte+1] |= v << (8 - bitOffset)
+			srcX := x0 - dx
+			sb, bitOffset := srcX/8, uint(srcX&7)
+			v := src.Data[srcRow+sb] << bitOffset
+			if bitOffset != 0 && sb+1 < srcStride {
+				v |= src.Data[srcRow+sb+1] >> (8 - bitOffset)
 			}
+
+			dstOffset := uint(x0 - db*8)
+			count := uint(x1 - x0)
+			mask := byte(0xff >> dstOffset)
+			mask &= byte(0xff << (8 - (dstOffset + count)))
+			b.Data[dstRow+db] |= (v >> dstOffset) & mask
 		}
 	}
 }
