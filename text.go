@@ -16,7 +16,11 @@ const (
 	ZoneCharacter
 )
 
-const maxZoneDepth = 64
+const (
+	maxZoneDepth = 64
+	// MaxTextZones bounds the total OCR hierarchy nodes in one page.
+	MaxTextZones = 100000
+)
 
 // TextRect is a top-left-origin bounding box in page pixels.
 type TextRect struct {
@@ -43,6 +47,7 @@ var (
 	ErrTextZoneTrunc   = errors.New("text zone truncated")
 	ErrTextUnknownZone = errors.New("unknown text zone type")
 	ErrTextZoneTooDeep = errors.New("text zone tree too deep")
+	ErrTextTooManyZones = errors.New("text layer exceeds the maximum zone count")
 )
 
 // ParseTextLayer parses a TXTa payload (or BZZ-decompressed TXTz) using pageHeight
@@ -66,9 +71,10 @@ func ParseTextLayer(data []byte, pageHeight int) (*TextLayer, error) {
 		pos++ // version byte
 	}
 	layer := &TextLayer{Text: text}
+	remaining := MaxTextZones
 	var prev *zoneCtx
 	for pos < len(data) {
-		z, err := parseZone(data, &pos, nil, prev, text, pageHeight, 0)
+		z, err := parseZone(data, &pos, nil, prev, text, pageHeight, 0, &remaining)
 		if err != nil {
 			if errors.Is(err, ErrTextZoneTrunc) && len(layer.Zones) > 0 {
 				break
@@ -95,10 +101,14 @@ func zoneCtxFrom(z *TextZone, pageHeight int) *zoneCtx {
 	}
 }
 
-func parseZone(data []byte, pos *int, parent, prev *zoneCtx, full string, pageHeight, depth int) (TextZone, error) {
+func parseZone(data []byte, pos *int, parent, prev *zoneCtx, full string, pageHeight, depth int, remaining *int) (TextZone, error) {
 	if depth > maxZoneDepth {
 		return TextZone{}, ErrTextZoneTooDeep
 	}
+	if remaining == nil || *remaining <= 0 {
+		return TextZone{}, ErrTextTooManyZones
+	}
+	*remaining--
 	if *pos >= len(data) {
 		return TextZone{}, ErrTextZoneTrunc
 	}
@@ -188,7 +198,7 @@ func parseZone(data []byte, pos *int, parent, prev *zoneCtx, full string, pageHe
 	}
 	var prevChild *zoneCtx
 	for i := 0; i < nChildren; i++ {
-		child, err := parseZone(data, pos, ctx, prevChild, full, pageHeight, depth+1)
+		child, err := parseZone(data, pos, ctx, prevChild, full, pageHeight, depth+1, remaining)
 		if err != nil {
 			return TextZone{}, err
 		}
