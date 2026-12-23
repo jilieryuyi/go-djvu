@@ -9,12 +9,12 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"math"
 	"strings"
 
 	"golang.org/x/image/bmp"
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/tiff"
-
 )
 
 // RenderDPI is the default rasterization DPI (aligned with pdf/render).
@@ -31,10 +31,6 @@ func (f *File) RenderPage(pageIndex int, format string, dpi float64) ([]byte, er
 		return nil, err
 	}
 	format = strings.ToLower(format)
-	// 与 render.RasterDevice.Bytes / ooxml.RenderDeviceWithSetup / pdf.Pdf.RenderPage
-	// 同一份位图格式词表（png/jpg/gif/bmp/tiff）。这里不复用 RasterDevice，因为
-	// 整页就是一整张已解码位图，直接编码比"再造一个设备回放一遍"少一步拷贝；
-	// 代价是这份 switch 要跟着那份词表一起改。
 	switch format {
 	case "png":
 		var buf bytes.Buffer
@@ -50,7 +46,6 @@ func (f *File) RenderPage(pageIndex int, format string, dpi float64) ([]byte, er
 		return buf.Bytes(), nil
 	case "gif":
 		var buf bytes.Buffer
-		// GIF 只有 256 色：量化由标准库做，扫描页的灰阶会有色带（格式硬边界）。
 		if err := gif.Encode(&buf, img, nil); err != nil {
 			return nil, err
 		}
@@ -87,22 +82,36 @@ func (f *File) RenderPageImage(pageIndex int, dpi float64) (image.Image, error) 
 	if dpi <= 0 {
 		dpi = RenderDPI
 	}
+	if math.IsNaN(dpi) || math.IsInf(dpi, 0) {
+		return nil, fmt.Errorf("invalid render DPI")
+	}
 	native := float64(p.Info.DPI)
 	if native <= 0 {
 		native = 300
 	}
 	scale := dpi / native
+	if scale <= 0 || math.IsInf(scale, 0) || math.IsNaN(scale) {
+		return nil, fmt.Errorf("invalid render DPI")
+	}
 	if scale > 0.999 && scale < 1.001 {
 		return img, nil
 	}
 	b := img.Bounds()
-	dw := int(float64(b.Dx())*scale + 0.5)
-	dh := int(float64(b.Dy())*scale + 0.5)
+	dwf := float64(b.Dx())*scale + 0.5
+	dhf := float64(b.Dy())*scale + 0.5
+	if dwf > float64(MaxRasterPixels) || dhf > float64(MaxRasterPixels) {
+		return nil, ErrRasterTooLarge
+	}
+	dw := int(dwf)
+	dh := int(dhf)
 	if dw < 1 {
 		dw = 1
 	}
 	if dh < 1 {
 		dh = 1
+	}
+	if err := checkRasterSize(dw, dh); err != nil {
+		return nil, err
 	}
 	return scaleImage(img, dw, dh), nil
 }
