@@ -1,0 +1,46 @@
+package djvu
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestCheckRasterSize(t *testing.T) {
+	tests := []struct {
+		name   string
+		width  int
+		height int
+		want   error
+	}{
+		{name: "within budget", width: 8192, height: 8192},
+		{name: "over budget", width: 8193, height: 8192, want: ErrRasterTooLarge},
+		{name: "zero width", width: 0, height: 1, want: ErrINFOZeroSize},
+		{name: "zero height", width: 1, height: 0, want: ErrINFOZeroSize},
+		{name: "negative", width: -1, height: 1, want: ErrINFOZeroSize},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := checkRasterSize(tt.width, tt.height)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("checkRasterSize(%d, %d) error = %v, want %v", tt.width, tt.height, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseRejectsNilReader(t *testing.T) {
+	if _, err := Parse(nil); !errors.Is(err, ErrParameterRequired) {
+		t.Fatalf("Parse(nil) error = %v, want %v", err, ErrParameterRequired)
+	}
+}
+
+func TestParseBundledComponentsRejectsCountMismatch(t *testing.T) {
+	f := &File{shared: make(map[string]*Chunk)}
+	err := f.parseBundledComponents(
+		[]DirmComponent{{Kind: DirmThumbnail}},
+		nil,
+	)
+	if !errors.Is(err, ErrDIRMComponentCount) {
+		t.Fatalf("parseBundledComponents error = %v, want %v", err, ErrDIRMComponentCount)
+	}
+}
