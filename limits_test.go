@@ -2,8 +2,8 @@ package djvu
 
 import (
 	"errors"
-	"testing"
 	"sync"
+	"testing"
 )
 
 func TestCheckRasterSize(t *testing.T) {
@@ -60,4 +60,21 @@ func TestSharedDictConcurrentInitialization(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+func TestParseTextLayerRejectsExcessiveChildren(t *testing.T) {
+	// Empty UTF-8 text, version byte, then a root zone declaring
+	// MaxTextZones children. The parser must reject the declaration before
+	// attempting to allocate or parse the children.
+	data := []byte{0, 0, 0, 0, ZonePage}
+	for i := 0; i < 5; i++ {
+		data = append(data, 0x80, 0x00) // zero biased coordinate / text start
+	}
+	data = append(data, 0, 0, 0) // zero text length
+	n := MaxTextZones
+	data = append(data, byte(n>>16), byte(n>>8), byte(n))
+	_, err := ParseTextLayer(data, 1000)
+	if !errors.Is(err, ErrTextTooManyZones) {
+		t.Fatalf("ParseTextLayer() error = %v, want %v", err, ErrTextTooManyZones)
+	}
 }
