@@ -24,7 +24,7 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 | PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests added, validation pending |
 | PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Implemented; generic-equivalence tests added, validation pending |
 | PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Pending |
-| PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Pending |
+| PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Implemented; reference tests added, validation pending |
 | PERF-008 | Bitmap Dilate | Evaluate row/byte-oriented dilation against the current pixel loop; preserve 4-connected semantics and row padding. | P3 | Pending |
 | PERF-009 | End-to-end | Add/extend benchmarks for Parse, BZZ, JB2, IW44, Compose and RenderPageImage using valid representative fixtures. | P2 | Pending |
 
@@ -64,4 +64,11 @@ No before/after performance claims have been established by this roadmap yet. Re
 - Added direct row/pixel paths for `*image.RGBA` and `*image.NRGBA`, retaining the generic `image.Image` fallback.
 - The NRGBA path premultiplies RGB by alpha to match `Color.RGBA()` semantics; both fast paths produce the same opaque Pixmap representation as before.
 - Added generic-reference equivalence tests using non-zero image bounds and non-opaque pixels, plus an NRGBA benchmark.
+- Correctness and benchmark validation remain pending.
+
+### PERF-007 — byte-oriented Bitmap Blit
+
+- Replaced per-pixel `Get`/`SetBlack` calls with clipped destination-byte assembly from aligned source bits.
+- Preserves OR compositing and handles negative offsets, odd widths, unaligned source/destination positions, and right/bottom clipping.
+- Added exhaustive offset/width combinations against a simple pixel-by-pixel reference implementation.
 - Correctness and benchmark validation remain pending.
