@@ -1,0 +1,86 @@
+package djvu
+
+import (
+	"image"
+	"testing"
+)
+
+func benchmarkRGBA(w, h int) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			i := y*img.Stride + x*4
+			img.Pix[i] = byte(x)
+			img.Pix[i+1] = byte(y)
+			img.Pix[i+2] = byte(x + y)
+			img.Pix[i+3] = 255
+		}
+	}
+	return img
+}
+
+func BenchmarkComposeRotation(b *testing.B) {
+	src := benchmarkRGBA(1600, 2200)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = rotate180(src)
+	}
+}
+
+func BenchmarkComposeRotationCW(b *testing.B) {
+	src := benchmarkRGBA(1600, 2200)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = rotateCW90(src)
+	}
+}
+
+func BenchmarkScalePixmap(b *testing.B) {
+	src := NewPixmap(1600, 2200, 80, 120, 160, 255)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = scalePixmap(src, 1200, 1650)
+	}
+}
+
+func BenchmarkPixmapFromRGBA(b *testing.B) {
+	src := benchmarkRGBA(1600, 2200)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = pixmapFromImage(src, 1600, 2200)
+	}
+}
+
+func BenchmarkBitmapBlit(b *testing.B) {
+	src := NewBitmap(1023, 768)
+	for y := 0; y < src.H; y++ {
+		for x := 0; x < src.W; x += 3 {
+			src.SetBlack(x, y)
+		}
+	}
+	dst := NewBitmap(1600, 1200)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		clear(dst.Data)
+		dst.Blit(137, 91, src)
+	}
+}
+
+func BenchmarkBitmapDilate(b *testing.B) {
+	src := NewBitmap(1600, 1200)
+	for y := 0; y < src.H; y += 3 {
+		for x := 0; x < src.W; x += 3 {
+			src.SetBlack(x, y)
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = src.Dilate()
+	}
+}
