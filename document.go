@@ -28,7 +28,7 @@ var (
 )
 
 func Parse(src io.Reader) (*File, error) {
-	data, err := io.ReadAll(src
+	data, err := io.ReadAll(src)
 	if err != nil {
 		return nil, err
 	}
