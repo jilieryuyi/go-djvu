@@ -218,33 +218,43 @@ func applyRotation(src *image.RGBA, rot int) image.Image {
 }
 
 func rotate180(src *image.RGBA) *image.RGBA {
-	w, h := src.Bounds().Dx(), src.Bounds().Dy()
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := 0; y < h; y++ {
+		srcOff := src.PixOffset(b.Min.X, b.Min.Y+y)
+		dstOff := (h-1-y)*dst.Stride + (w-1)*4
 		for x := 0; x < w; x++ {
-			dst.Set(w-1-x, h-1-y, src.At(x, y))
+			copy(dst.Pix[dstOff:dstOff+4], src.Pix[srcOff+x*4:srcOff+x*4+4])
+			dstOff -= 4
 		}
 	}
 	return dst
 }
 
 func rotateCW90(src *image.RGBA) *image.RGBA {
-	w, h := src.Bounds().Dx(), src.Bounds().Dy()
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
 	dst := image.NewRGBA(image.Rect(0, 0, h, w))
 	for y := 0; y < h; y++ {
+		srcOff := src.PixOffset(b.Min.X, b.Min.Y+y)
 		for x := 0; x < w; x++ {
-			dst.Set(h-1-y, x, src.At(x, y))
+			dstOff := x*dst.Stride + (h-1-y)*4
+			copy(dst.Pix[dstOff:dstOff+4], src.Pix[srcOff+x*4:srcOff+x*4+4])
 		}
 	}
 	return dst
 }
 
 func rotateCCW90(src *image.RGBA) *image.RGBA {
-	w, h := src.Bounds().Dx(), src.Bounds().Dy()
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
 	dst := image.NewRGBA(image.Rect(0, 0, h, w))
 	for y := 0; y < h; y++ {
+		srcOff := src.PixOffset(b.Min.X, b.Min.Y+y)
 		for x := 0; x < w; x++ {
-			dst.Set(y, w-1-x, src.At(x, y))
+			dstOff := (w-1-x)*dst.Stride + y*4
+			copy(dst.Pix[dstOff:dstOff+4], src.Pix[srcOff+x*4:srcOff+x*4+4])
 		}
 	}
 	return dst
