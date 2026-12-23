@@ -18,7 +18,7 @@ import (
 )
 
 // RenderDPI is the default rasterization DPI (aligned with pdf/render).
-const RenderDPI = 300
+const RenderDPI = 150.0
 
 func decodeJPEGBytes(data []byte) (image.Image, error) {
 	return jpeg.Decode(bytes.NewReader(data))
