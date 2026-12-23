@@ -20,9 +20,9 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 |---|---|---|---|---|
 | PERF-001 | Benchmarks | Establish synthetic benchmarks for rotation, Pixmap scaling/conversion, Bitmap Blit and Dilate; add decoder/page benchmarks only when valid fixtures are available. | P0 | Partial — synthetic benchmarks added; execution/baseline still pending |
 | PERF-002 | Rotation | Replace per-pixel `image.Image.At` / `Set` calls in 180° and 90° rotations with stride-aware RGBA byte copies. Preserve non-zero source bounds and pixel orientation. | P1 | Implemented; tests added, validation pending |
-| PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Pending |
+| PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Implemented; correctness/benchmark validation pending |
 | PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests added, validation pending |
-| PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Pending |
+| PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Implemented; generic-equivalence tests added, validation pending |
 | PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Pending |
 | PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Pending |
 | PERF-008 | Bitmap Dilate | Evaluate row/byte-oriented dilation against the current pixel loop; preserve 4-connected semantics and row padding. | P3 | Pending |
@@ -50,3 +50,18 @@ No before/after performance claims have been established by this roadmap yet. Re
 - This removes the source `ToRGBA` copy, temporary destination RGBA allocation, and final copy-back.
 - Added a pixel-for-pixel test against the previous RGBA reference path.
 - CI/test execution and benchmark comparison have not yet been observed.
+
+### PERF-003 — mask compositing
+
+- Precomputed destination-to-mask x/y coordinate maps to remove division from the inner pixel loop.
+- Read packed mask bytes directly rather than calling `Bitmap.Get` for every pixel.
+- Moved fallback palette lookup out of the pixel loop and use row-based destination/foreground offsets.
+- Added defensive handling for empty mask dimensions and truncated mask storage.
+- Correctness and benchmark validation remain pending.
+
+### PERF-005 — RGBA/NRGBA conversion
+
+- Added direct row/pixel paths for `*image.RGBA` and `*image.NRGBA`, retaining the generic `image.Image` fallback.
+- The NRGBA path premultiplies RGB by alpha to match `Color.RGBA()` semantics; both fast paths produce the same opaque Pixmap representation as before.
+- Added generic-reference equivalence tests using non-zero image bounds and non-opaque pixels, plus an NRGBA benchmark.
+- Correctness and benchmark validation remain pending.
