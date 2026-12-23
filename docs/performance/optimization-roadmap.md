@@ -202,3 +202,16 @@ Record each measurement here with Go version, OS/architecture, benchmark command
 - Added a deterministic synthetic color decoder whose Cb/Cr planes are half the luma width and height, with odd-size (35x37) tests for 1x/2x/4x/8x output dimensions, buffer lengths, and opaque alpha.
 - Added `BenchmarkIW44ChromaHalfPixmapSubsample` for 1600x2200 synthetic input at 1x/2x/4x/8x; user-local benchmark results and full validation are pending.
 - This exercises the internal chroma-half reconstruction branch. It does not prove that the DjVu chunk header/parser correctly detects chroma-half streams (the current first-chunk initialization still sets the flag false), nor does it validate real document output or production RenderDPI integration. Those remain separate gates.
+
+
+- User-reported chroma-half synthetic benchmark (Go go1.26.5, Windows/amd64, Intel Xeon Gold 6230R; 1600x2200 luma with half-size Cb/Cr planes), command `go test -run '^$' -bench '^BenchmarkIW44ChromaHalfPixmapSubsample$' -benchmem ./...`:
+
+| Subsample | ns/op | B/op | allocs/op | Relative to 1x |
+|---|---:|---:|---:|---:|
+| 1x | 109,387,550 | 24,785,602 | 17 | 1.00x |
+| 2x | 38,900,604 | 8,908,976 | 14 | 2.81x faster |
+| 4x | 10,564,391 | 2,244,401 | 14 | 10.35x faster |
+| 8x | 2,668,996 | 573,360 | 14 | 41.0x faster |
+
+- User-reported `go test ./...`, `go test -race ./...`, and `go vet ./...` all passed after adding this coverage (package test times 1.496s and 2.598s; vet emitted no diagnostics).
+- These measurements exercise the manually constructed internal chroma-half decoder state; they do not validate chunk-header signaling or real-file decoding.
