@@ -45,3 +45,20 @@ func FuzzIW44DecodeChunk(f *testing.F) {
 		_ = dec.DecodeChunk(data)
 	})
 }
+
+func FuzzParseDIRM(f *testing.F) {
+	f.Add([]byte{})
+	f.Add([]byte{0, 0, 0, 0})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = ParseDIRM(data)
+	})
+}
+
+func FuzzDecodeJB2(f *testing.F) {
+	f.Add([]byte{})
+	f.Add([]byte{0})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_, _ = DecodeJb2(data, nil)
+		_, _ = DecodeJb2Dict(data)
+	})
+}
