@@ -90,7 +90,10 @@ func (p *Page) Compose() (image.Image, error) {
 		}
 		maskRow := my * maskStride
 		dstRow := y * dst.Stride
-		fgRow := y * fg.W * 4
+		fgRow := 0
+		if fg != nil {
+			fgRow = y * fg.W * 4
+		}
 		for x, mx := range xMap {
 			if mx < 0 || mx >= mw {
 				continue
