@@ -3,6 +3,7 @@ package djvu
 import (
 	"errors"
 	"testing"
+	"sync"
 )
 
 func TestCheckRasterSize(t *testing.T) {
@@ -43,4 +44,20 @@ func TestParseBundledComponentsRejectsCountMismatch(t *testing.T) {
 	if !errors.Is(err, ErrDIRMComponentCount) {
 		t.Fatalf("parseBundledComponents error = %v, want %v", err, ErrDIRMComponentCount)
 	}
+}
+
+func TestSharedDictConcurrentInitialization(t *testing.T) {
+	p := &Page{}
+	const callers = 32
+	var wg sync.WaitGroup
+	wg.Add(callers)
+	for i := 0; i < callers; i++ {
+		go func() {
+			defer wg.Done()
+			if dict, err := p.sharedDict(); dict != nil || err != nil {
+				t.Errorf("sharedDict() = (%v, %v), want (nil, nil)", dict, err)
+			}
+		}()
+	}
+	wg.Wait()
 }
