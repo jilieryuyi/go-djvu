@@ -214,24 +214,26 @@ func parseZone(data []byte, pos *int, parent, prev *zoneCtx, full string, pageHe
 }
 
 func sliceText(s string, start, length int) string {
-	b := []byte(s)
-	end := start + length
-	if start > len(b) {
-		return ""
-	}
-	if end > len(b) {
-		end = len(b)
-	}
+	// Work directly on the immutable string: converting the full text to []byte
+	// for every zone makes parsing a large OCR tree needlessly quadratic in
+	// copied bytes and allocation volume.
 	if start < 0 {
 		start = 0
 	}
-	for start > 0 && start < len(b) && !utf8.RuneStart(b[start]) {
+	if length <= 0 || start >= len(s) {
+		return ""
+	}
+	end := len(s)
+	if length < len(s)-start {
+		end = start + length
+	}
+	for start > 0 && !utf8.RuneStart(s[start]) {
 		start--
 	}
-	for end < len(b) && !utf8.RuneStart(b[end]) {
+	for end < len(s) && !utf8.RuneStart(s[end]) {
 		end++
 	}
-	return string(b[start:end])
+	return s[start:end]
 }
 
 func decodeLatin1(b []byte) []rune {
