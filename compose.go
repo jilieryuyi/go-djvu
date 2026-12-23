@@ -202,7 +202,9 @@ func scalePixmap(src *Pixmap, dw, dh int) *Pixmap {
 	if src.W == dw && src.H == dh {
 		return src
 	}
-	dst := NewPixmap(dw, dh, 255, 255, 255, 255)
+	// The scaler overwrites every destination pixel, so allocate zeroed storage
+	// rather than pre-filling the entire buffer with opaque white.
+	dst := NewPixmap(dw, dh, 0, 0, 0, 0)
 	if dst.W == 0 || dst.H == 0 {
 		return &Pixmap{}
 	}
