@@ -216,6 +216,44 @@ func TestIW44PixmapSubsampleDimensionsAndPixels(t *testing.T) {
 }
 
 
+func TestIW44ChromaHalfPixmapSubsampleDimensionsAndPixels(t *testing.T) {
+	dec := benchmarkIW44ChromaHalfDecoder(35, 37)
+
+	full, err := dec.Pixmap()
+	if err != nil {
+		t.Fatalf("full pixmap: %v", err)
+	}
+	oneX, err := dec.PixmapSubsample(1)
+	if err != nil {
+		t.Fatalf("1x pixmap: %v", err)
+	}
+	if oneX.W != full.W || oneX.H != full.H || !bytes.Equal(oneX.Data, full.Data) {
+		t.Fatal("1x chroma-half subsample differs from Pixmap")
+	}
+
+	for _, subsample := range []int{2, 4, 8} {
+		t.Run(fmt.Sprintf("%dx", subsample), func(t *testing.T) {
+			pm, err := dec.PixmapSubsample(subsample)
+			if err != nil {
+				t.Fatalf("PixmapSubsample(%d): %v", subsample, err)
+			}
+			wantW := divCeil(dec.Width, subsample)
+			wantH := divCeil(dec.Height, subsample)
+			if pm.W != wantW || pm.H != wantH {
+				t.Fatalf("dimensions %dx%d, want %dx%d", pm.W, pm.H, wantW, wantH)
+			}
+			if got, want := len(pm.Data), wantW*wantH*4; got != want {
+				t.Fatalf("pixel buffer length %d, want %d", got, want)
+			}
+			for i := 3; i < len(pm.Data); i += 4 {
+				if pm.Data[i] != 255 {
+					t.Fatalf("alpha at pixel %d = %d, want 255", i/4, pm.Data[i])
+				}
+			}
+		})
+	}
+}
+
 func TestIW44ColorPixmapSubsampleDimensionsAndPixels(t *testing.T) {
 	dec := benchmarkIW44ColorDecoder(35, 37)
 
