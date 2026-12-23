@@ -66,20 +66,60 @@ func (b *Bitmap) SetBlack(x, y int) {
 // Black pixels from src are painted onto the destination; white pixels are skipped.
 // Pixels outside the destination bounds are clipped.
 func (b *Bitmap) Blit(dx, dy int, src *Bitmap) {
-	for y := 0; y < src.H; y++ {
-		dstY := dy + y
-		if dstY < 0 || dstY >= b.H {
-			continue
-		}
-		for x := 0; x < src.W; x++ {
-			if !src.Get(x, y) {
+	if b == nil || src == nil || b.W <= 0 || b.H <= 0 || src.W <= 0 || src.H <= 0 {
+		return
+	}
+
+	// Clip in source coordinates first so each copied source byte contributes
+	// to at most two destination bytes, regardless of horizontal alignment.
+	sx0, sx1 := 0, src.W
+	if dx < 0 {
+		sx0 = -dx
+	}
+	if right := b.W - dx; sx1 > right {
+		sx1 = right
+	}
+	if sx0 >= sx1 {
+		return
+	}
+
+	sy0, sy1 := 0, src.H
+	if dy < 0 {
+		sy0 = -dy
+	}
+	if bottom := b.H - dy; sy1 > bottom {
+		sy1 = bottom
+	}
+	if sy0 >= sy1 {
+		return
+	}
+
+	srcStride, dstStride := src.RowStride(), b.RowStride()
+	firstByte, lastByte := sx0/8, (sx1-1)/8
+	for sy := sy0; sy < sy1; sy++ {
+		srcRow := sy * srcStride
+		dstRow := (dy + sy) * dstStride
+		for sb := firstByte; sb <= lastByte; sb++ {
+			v := src.Data[srcRow+sb]
+			lo := 0
+			if sb == firstByte {
+				lo = sx0 & 7
+			}
+			hi := 8
+			if sb == lastByte && sx1&7 != 0 {
+				hi = sx1 & 7
+			}
+			v &= byte(0xff>>uint(lo)) & byte(0xff<<uint(8-hi))
+			if v == 0 {
 				continue
 			}
-			dstX := dx + x
-			if dstX < 0 || dstX >= b.W {
-				continue
+
+			dstX := dx + sb*8 + lo
+			dstByte, bitOffset := dstX/8, uint(dstX&7)
+			dst.Data[dstRow+dstByte] |= v >> bitOffset
+			if bitOffset != 0 && dstByte+1 < dstStride {
+				dst.Data[dstRow+dstByte+1] |= v << (8 - bitOffset)
 			}
-			b.SetBlack(dstX, dstY)
 		}
 	}
 }
