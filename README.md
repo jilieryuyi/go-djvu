@@ -52,7 +52,7 @@ Indirect DJVM documents and Smmr/G4 mask decoding are not currently supported.
 
 The parser retains the complete source document in memory. To bound memory use,
 `Parse` rejects inputs larger than `MaxDocumentBytes` (512 MiB).
-Page composition and output scaling are limited to `MaxRasterPixels` (64 Mi
+Page composition and output scaling are limited to `MaxRasterPixels` (16 Mi
 pixels); oversized pages return `ErrRasterTooLarge` rather than attempting an
 unbounded raster allocation. These are package-wide safety limits, not
 per-request tuning options.
