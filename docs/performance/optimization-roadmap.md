@@ -23,7 +23,7 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 | PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests and user validation pass; latest zero-fill experiment showed no measurable benefit and remains unproven |
 | PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Implemented; correctness/race/vet passed, benchmark comparison pending |
-| PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Synthetic benchmark baseline captured; 1x/2x/4x/8x dimensions and 1x equivalence tests added; color-plane synthetic coverage added; production RenderDPI integration, chroma-half coverage, mask alignment, and real-document quality validation remain pending |
+| PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Grayscale and color synthetic 1x/2x/4x/8x tests and benchmark baselines captured; user-reported full tests/race/vet pass; production RenderDPI integration, chroma-half coverage, mask alignment, and real-document quality validation remain pending |
 | PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Implemented; reference tests passed, race/vet passed, benchmark comparison pending |
 | PERF-008 | Bitmap Dilate | Replace per-pixel dilation with packed-row operations while preserving 4-connected semantics and padding behavior. | P3 | Implemented; reference tests, full tests, race, and vet passed; measured ~5.52x faster on the recorded benchmark |
 | PERF-009 | End-to-end | Add/extend benchmarks for Parse, BZZ, JB2, IW44, Compose and RenderPageImage using valid representative fixtures. | P2 | Pending |
@@ -166,3 +166,32 @@ Record each measurement here with Go version, OS/architecture, benchmark command
 
 
 - Extended synthetic coverage to color IW44 planes: the 1x color path is checked byte-for-byte against `Pixmap()`, and 2x/4x/8x outputs are checked for dimensions, RGBA storage length, and opaque alpha on odd dimensions. Added `BenchmarkIW44ColorPixmapSubsample` to measure the color reconstruction path separately. These synthetic checks do not replace validation against real decoded color documents.
+
+
+#### PERF-006 — synthetic IW44 color subsampling baseline
+
+- User-reported validation after adding color-plane coverage: `gofmt -w iw44_test.go performance_bench_test.go`, `go test ./...`, `go test -race ./...`, and `go vet ./...` all completed successfully. The test package reported 1.565s for the normal run and 2.510s for the race run; vet emitted no diagnostics.
+- Environment: Go go1.26.5, Windows/amd64, Intel(R) Xeon(R) Gold 6230R CPU @ 2.10GHz.
+- Fixture: deterministic synthetic 1600x2200 IW44 planes; color benchmark constructs Y/Cb/Cr planes. This measures reconstruction/output allocation only, not entropy decoding, chroma-half document behavior, mask alignment, or complete page rendering.
+- Command: `go test -run '^$' -bench '^BenchmarkIW44(Color)?PixmapSubsample$' -benchmem ./...`
+- User-reported grayscale results:
+
+| Subsample | ns/op | B/op | allocs/op | Relative to 1x |
+|---|---:|---:|---:|---:|
+| 1x | 66,520,512 | 21,171,376 | 6 | 1.00x |
+| 2x | 16,873,757 | 5,301,681 | 6 | 3.94x faster |
+| 4x | 4,387,456 | 1,332,528 | 6 | 15.17x faster |
+| 8x | 1,131,296 | 338,608 | 6 | 58.8x faster |
+
+- User-reported color results:
+
+| Subsample | ns/op | B/op | allocs/op | Relative to 1x |
+|---|---:|---:|---:|---:|
+| 1x | 144,084,629 | 35,356,361 | 16 | 1.00x |
+| 2x | 38,837,342 | 8,859,825 | 14 | 3.71x faster |
+| 4x | 10,320,905 | 2,228,016 | 14 | 13.96x faster |
+| 8x | 2,642,790 | 573,360 | 14 | 54.5x faster |
+
+- Compared with 1x, grayscale and color reconstruction costs fall substantially as the output dimensions shrink. Color allocations decrease from 16 to 14 allocs/op at reduced resolutions; grayscale remains at 6 allocs/op. These are isolated synthetic measurements, not end-to-end rendering speedup claims.
+- Color regression coverage checks 1x output byte-for-byte against `Pixmap()`, and checks ceil-divided dimensions, RGBA buffer length, and opaque alpha for 2x/4x/8x on odd dimensions (35x37). Chroma-half behavior and real-document output equivalence remain outstanding.
+- Next gate: add representative real color/grayscale DjVu fixtures and verify subsampled background/foreground placement against masks and rotation before changing the production RenderDPI/Compose path.
