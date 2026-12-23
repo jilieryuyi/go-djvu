@@ -23,7 +23,7 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 | PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests and user validation pass; latest zero-fill experiment showed no measurable benefit and remains unproven |
 | PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Implemented; correctness/race/vet passed, benchmark comparison pending |
-| PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Pending |
+| PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Benchmark harness added for synthetic 1600x2200 grayscale reconstruction at 1x/2x/4x/8x; awaiting user baseline and quality validation |
 | PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Implemented; reference tests passed, race/vet passed, benchmark comparison pending |
 | PERF-008 | Bitmap Dilate | Replace per-pixel dilation with packed-row operations while preserving 4-connected semantics and padding behavior. | P3 | Implemented; reference tests, full tests, race, and vet passed; measured ~5.52x faster on the recorded benchmark |
 | PERF-009 | End-to-end | Add/extend benchmarks for Parse, BZZ, JB2, IW44, Compose and RenderPageImage using valid representative fixtures. | P2 | Pending |
@@ -138,3 +138,9 @@ Record each measurement here with Go version, OS/architecture, benchmark command
 - Benchmark command: `go test -run '^
  -bench '^BenchmarkBitmapDilate
  -benchmem ./...`.
+
+
+### PERF-006 — IW44 reduced-resolution reconstruction investigation
+
+- Added `BenchmarkIW44PixmapSubsample` with deterministic synthetic 1600x2200 grayscale coefficient planes and 1x, 2x, 4x, and 8x subsampling cases. This isolates IW44 reconstruction and output Pixmap creation without requiring a document fixture.
+- The benchmark is exploratory: it does not yet prove end-to-end RenderDPI improvement or image-quality equivalence. Rendering integration remains gated on benchmark results and tests against representative decoded content.
