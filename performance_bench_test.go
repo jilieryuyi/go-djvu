@@ -1,6 +1,7 @@
 package djvu
 
 import (
+	"fmt"
 	"image"
 	"testing"
 )
@@ -94,5 +95,35 @@ func BenchmarkBitmapDilate(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_ = src.Dilate()
+	}
+}
+
+func benchmarkIW44Decoder(w, h int) *IW44Decoder {
+	d := &IW44Decoder{
+		Width:  w,
+		Height: h,
+		y:      newPlaneDecoder(w, h),
+	}
+	for blockIndex := range d.y.blocks {
+		block := &d.y.blocks[blockIndex]
+		for i := range block {
+			// Deterministic bounded coefficients exercise inverse wavelet
+			// reconstruction without depending on an external fixture.
+			block[i] = int16((i*17+blockIndex*29)%511 - 255)
+		}
+	}
+	return d
+}
+
+func BenchmarkIW44PixmapSubsample(b *testing.B) {
+	for _, subsample := range []int{1, 2, 4, 8} {
+		b.Run(fmt.Sprintf("%dx", subsample), func(b *testing.B) {
+			dec := benchmarkIW44Decoder(1600, 2200)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				_, _ = dec.PixmapSubsample(subsample)
+			}
+		})
 	}
 }
