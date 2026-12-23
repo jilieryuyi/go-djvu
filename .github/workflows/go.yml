@@ -16,3 +16,11 @@ jobs:
           go-version: '1.25.x'
           cache: true
       - run: go test ./...
+
+      - name: Verify module consumption
+        run: |
+          mkdir -p /tmp/go-djvu-consumer
+          cd /tmp/go-djvu-consumer
+          go mod init example.com/go-djvu-consumer
+          go get github.com/jilieryuyi/go-djvu@v0.0.0-20261223010655-effe2bd9bb4b
+          cat go.sum
