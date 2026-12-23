@@ -19,12 +19,12 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 | ID | Area | Candidate / work item | Priority | Status |
 |---|---|---|---|---|
 | PERF-001 | Benchmarks | Establish synthetic benchmarks for rotation, Pixmap scaling/conversion, Bitmap Blit and Dilate; add decoder/page benchmarks only when valid fixtures are available. | P0 | Partial — synthetic benchmarks added; execution/baseline still pending |
-| PERF-002 | Rotation | Replace per-pixel `image.Image.At` / `Set` calls in 180° and 90° rotations with stride-aware RGBA byte copies. Preserve non-zero source bounds and pixel orientation. | P1 | Implemented; tests added, validation pending |
-| PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Implemented; correctness/benchmark validation pending |
-| PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests added, validation pending |
+| PERF-002 | Rotation | Replace per-pixel `image.Image.At` / `Set` calls in 180° and 90° rotations with stride-aware RGBA byte copies. Preserve non-zero source bounds and pixel orientation. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
+| PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
+| PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests passed, race/vet passed, benchmark comparison pending |
 | PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Implemented; generic-equivalence tests added, validation pending |
 | PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Pending |
-| PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Implemented; reference tests added, validation pending |
+| PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Implemented; reference tests passed, race/vet passed, benchmark comparison pending |
 | PERF-008 | Bitmap Dilate | Evaluate row/byte-oriented dilation against the current pixel loop; preserve 4-connected semantics and row padding. | P3 | Pending |
 | PERF-009 | End-to-end | Add/extend benchmarks for Parse, BZZ, JB2, IW44, Compose and RenderPageImage using valid representative fixtures. | P2 | Pending |
 
@@ -42,14 +42,14 @@ No before/after performance claims have been established by this roadmap yet. Re
 
 - Replaced per-pixel `At`/`Set` calls with direct 4-byte copies using source and destination strides.
 - Added coverage for 180°, clockwise 90°, counter-clockwise 90°, and non-zero source bounds.
-- CI/test execution and benchmark comparison have not yet been observed; do not treat the item as fully validated.
+- User-reported full local test, race, and vet checks pass. Comparable before/after benchmark measurements remain pending; do not treat the item as fully performance-validated.
 
 ### PERF-004 — direct Pixmap scaling buffers
 
 - The BiLinear scaler now reads directly from the source Pixmap backing bytes and writes directly to the destination Pixmap backing bytes.
 - This removes the source `ToRGBA` copy, temporary destination RGBA allocation, and final copy-back.
 - Added a pixel-for-pixel test against the previous RGBA reference path.
-- CI/test execution and benchmark comparison have not yet been observed.
+- User-reported full local test, race, and vet checks pass. Comparable before/after benchmark measurements remain pending.
 
 ### PERF-003 — mask compositing
 
@@ -57,18 +57,19 @@ No before/after performance claims have been established by this roadmap yet. Re
 - Read packed mask bytes directly rather than calling `Bitmap.Get` for every pixel.
 - Moved fallback palette lookup out of the pixel loop and use row-based destination/foreground offsets.
 - Added defensive handling for empty mask dimensions and truncated mask storage.
-- The first validation exposed a one-byte rounding mismatch in the NRGBA fast path. The conversion now mirrors `color.NRGBA.RGBA()` 16-bit expansion and truncation exactly; rerun correctness, race, vet, and benchmark validation before marking this item validated.
+- The first validation exposed a one-byte rounding mismatch in the NRGBA fast path. The conversion now mirrors `color.NRGBA.RGBA()` 16-bit expansion and truncation exactly.
+- User-reported `go test ./...` and `go test -race ./...` both pass after the fix; `go vet ./...` returned no diagnostics. Correctness/race/vet validation is therefore passed; comparable before/after benchmark measurements remain pending.
 
 ### PERF-005 — RGBA/NRGBA conversion
 
 - Added direct row/pixel paths for `*image.RGBA` and `*image.NRGBA`, retaining the generic `image.Image` fallback.
 - The NRGBA path premultiplies RGB by alpha to match `Color.RGBA()` semantics; both fast paths produce the same opaque Pixmap representation as before.
 - Added generic-reference equivalence tests using non-zero image bounds and non-opaque pixels, plus an NRGBA benchmark.
-- Correctness and benchmark validation remain pending.
+- Correctness/race/vet validation has passed in the user-reported full local test run. Comparable before/after benchmark measurements remain pending.
 
 ### PERF-007 — byte-oriented Bitmap Blit
 
 - Replaced per-pixel `Get`/`SetBlack` calls with clipped destination-byte assembly from aligned source bits.
 - Preserves OR compositing and handles negative offsets, odd widths, unaligned source/destination positions, and right/bottom clipping.
 - Added exhaustive offset/width combinations against a simple pixel-by-pixel reference implementation.
-- Correctness and benchmark validation remain pending.
+- Correctness/race/vet validation has passed in the user-reported full local test run. Comparable before/after benchmark measurements remain pending.
