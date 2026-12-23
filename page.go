@@ -3,6 +3,7 @@ package djvu
 import (
 	"bytes"
 	"fmt"
+	"sync"
 )
 
 // Page is one FORM:DJVU (or photo FORM) page.
@@ -13,7 +14,7 @@ type Page struct {
 	shared   map[string]*Chunk
 	dict     *Jb2Dict // cached shared dict from INCL
 	dictErr  error
-	dictDone bool
+	dictOnce sync.Once
 }
 
 func newPageFromFORM(form *Chunk, shared map[string]*Chunk) (*Page, error) {
@@ -98,43 +99,41 @@ func (p *Page) inclID() string {
 }
 
 func (p *Page) sharedDict() (*Jb2Dict, error) {
-	if p.dictDone {
-		return p.dict, p.dictErr
-	}
-	p.dictDone = true
-	id := p.inclID()
-	if id == "" || p.shared == nil {
-		return nil, nil
-	}
-	form := p.shared[id]
-	if form == nil {
-		// try match without path extras
-		for k, v := range p.shared {
-			if k == id || bytes.Equal([]byte(k), []byte(id)) {
-				form = v
-				break
+	p.dictOnce.Do(func() {
+		id := p.inclID()
+		if id == "" || p.shared == nil {
+			return
+		}
+		form := p.shared[id]
+		if form == nil {
+			// try match without path extras
+			for k, v := range p.shared {
+				if k == id || bytes.Equal([]byte(k), []byte(id)) {
+					form = v
+					break
+				}
 			}
 		}
-	}
-	if form == nil {
-		p.dictErr = fmt.Errorf("INCL %q not found", id)
-		return nil, p.dictErr
-	}
-	var dict *Jb2Dict
-	for i := range form.Children {
-		c := &form.Children[i]
-		if c.ID == "Djbz" {
-			d, err := DecodeJb2DictInherited(c.Data, dict)
-			if err != nil {
-				p.dictErr = err
-				return nil, err
-			}
-			dict = d
+		if form == nil {
+			p.dictErr = fmt.Errorf("INCL %q not found", id)
+			return
 		}
-	}
-	// Also allow Djbz on the page itself before Sjbz
-	p.dict = dict
-	return dict, nil
+		var dict *Jb2Dict
+		for i := range form.Children {
+			c := &form.Children[i]
+			if c.ID == "Djbz" {
+				d, err := DecodeJb2DictInherited(c.Data, dict)
+				if err != nil {
+					p.dictErr = err
+					return
+				}
+				dict = d
+			}
+		}
+		// Also allow Djbz on the page itself before Sjbz.
+		p.dict = dict
+	})
+	return p.dict, p.dictErr
 }
 
 func (p *Page) pageDict() (*Jb2Dict, error) {
