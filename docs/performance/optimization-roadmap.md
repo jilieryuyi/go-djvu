@@ -35,7 +35,7 @@ No before/after performance claims have been established by this roadmap yet. Re
 ### PERF-001
 
 - Status: initial local baseline captured; comparative pre-optimization measurements are not yet available.
-- Environment reported by user: Windows/amd64, Intel(R) Xeon(R) Gold 6230R CPU @ 2.10GHz. Go version and benchmark fixture dimensions were not included in the report.
+- Environment reported by user: Go go1.26.5, Windows/amd64, Intel(R) Xeon(R) Gold 6230R CPU @ 2.10GHz. Benchmark fixture dimensions were not included in the report.
 - Command: `go test -run '^
 
 ### PERF-002 — direct RGBA rotation
