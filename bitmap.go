@@ -146,23 +146,49 @@ func (b *Bitmap) Dilate() *Bitmap {
 		H:    b.H,
 		Data: append([]byte(nil), b.Data...),
 	}
+	if b.W <= 0 || b.H <= 0 {
+		return out
+	}
+
+	stride := b.RowStride()
+	lastMask := byte(0xff)
+	if rem := b.W & 7; rem != 0 {
+		lastMask = byte(0xff << (8 - rem))
+	}
+
+	// Expand packed rows horizontally and combine adjacent rows vertically.
+	// MSB-first packing means neighboring bits cross byte boundaries in
+	// opposite directions; mask the final partial byte to keep padding bits
+	// from creating pixels outside the declared image width.
 	for y := 0; y < b.H; y++ {
-		for x := 0; x < b.W; x++ {
-			if !b.Get(x, y) {
-				continue
+		row := y * stride
+		for xByte := 0; xByte < stride; xByte++ {
+			i := row + xByte
+			v := b.Data[i]
+			validMask := byte(0xff)
+			if xByte == stride-1 {
+				validMask = lastMask
 			}
-			if x > 0 {
-				out.SetBlack(x-1, y)
+			v &= validMask
+
+			expanded := v | (v >> 1) | (v << 1)
+			if xByte > 0 {
+				expanded |= (b.Data[i-1] & 1) << 7
 			}
-			if x+1 < b.W {
-				out.SetBlack(x+1, y)
+			if xByte+1 < stride {
+				next := b.Data[i+1]
+				if xByte+1 == stride-1 {
+					next &= lastMask
+				}
+				expanded |= next >> 7
 			}
 			if y > 0 {
-				out.SetBlack(x, y-1)
+				expanded |= b.Data[i-stride] & validMask
 			}
 			if y+1 < b.H {
-				out.SetBlack(x, y+1)
+				expanded |= b.Data[i+stride] & validMask
 			}
+			out.Data[i] |= expanded & validMask
 		}
 	}
 	return out
