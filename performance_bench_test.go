@@ -55,6 +55,18 @@ func BenchmarkPixmapFromRGBA(b *testing.B) {
 	}
 }
 
+func BenchmarkPixmapFromNRGBA(b *testing.B) {
+	src := image.NewNRGBA(image.Rect(0, 0, 1600, 2200))
+	for i := 3; i < len(src.Pix); i += 4 {
+		src.Pix[i] = 192
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = pixmapFromImage(src, 1600, 2200)
+	}
+}
+
 func BenchmarkBitmapBlit(b *testing.B) {
 	src := NewBitmap(1023, 768)
 	for y := 0; y < src.H; y++ {
