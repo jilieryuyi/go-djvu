@@ -23,7 +23,7 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 | PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests and user validation pass; latest zero-fill experiment showed no measurable benefit and remains unproven |
 | PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Implemented; correctness/race/vet passed, benchmark comparison pending |
-| PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Benchmark harness added for synthetic 1600x2200 grayscale reconstruction at 1x/2x/4x/8x; awaiting user baseline and quality validation |
+| PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Synthetic benchmark baseline captured; 1x/2x/4x/8x dimensions and 1x equivalence tests added; production RenderDPI integration and real-document quality validation remain pending |
 | PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Implemented; reference tests passed, race/vet passed, benchmark comparison pending |
 | PERF-008 | Bitmap Dilate | Replace per-pixel dilation with packed-row operations while preserving 4-connected semantics and padding behavior. | P3 | Implemented; reference tests, full tests, race, and vet passed; measured ~5.52x faster on the recorded benchmark |
 | PERF-009 | End-to-end | Add/extend benchmarks for Parse, BZZ, JB2, IW44, Compose and RenderPageImage using valid representative fixtures. | P2 | Pending |
@@ -144,3 +144,22 @@ Record each measurement here with Go version, OS/architecture, benchmark command
 
 - Added `BenchmarkIW44PixmapSubsample` with deterministic synthetic 1600x2200 grayscale coefficient planes and 1x, 2x, 4x, and 8x subsampling cases. This isolates IW44 reconstruction and output Pixmap creation without requiring a document fixture.
 - The benchmark is exploratory: it does not yet prove end-to-end RenderDPI improvement or image-quality equivalence. Rendering integration remains gated on benchmark results and tests against representative decoded content.
+
+
+#### PERF-006 — synthetic IW44 subsampling baseline
+
+- User-reported environment: Go go1.26.5, Windows/amd64, Intel(R) Xeon(R) Gold 6230R CPU @ 2.10GHz.
+- Fixture: deterministic synthetic grayscale coefficient planes, 1600x2200; this isolates plane reconstruction and Pixmap generation, not entropy decoding or full page composition.
+- Command: `go test -run '^$' -bench '^BenchmarkIW44PixmapSubsample$' -benchmem ./...`
+- User-reported results:
+
+| Subsample | ns/op | B/op | allocs/op | Relative to 1x |
+|---|---:|---:|---:|---:|
+| 1x | 68,990,289 | 21,171,667 | 6 | 1.00x |
+| 2x | 17,422,184 | 5,301,684 | 6 | 3.96x faster |
+| 4x | 4,390,284 | 1,332,529 | 6 | 15.72x faster |
+| 8x | 1,154,481 | 338,608 | 6 | 59.76x faster |
+
+- `go test ./...` passed in the same user report.
+- Added regression coverage: 1x output must match `Pixmap()` byte-for-byte; 2x/4x/8x must return ceil-divided dimensions, correctly sized RGBA storage, and opaque alpha on an odd 35x37 synthetic image.
+- These results establish the cost advantage of the subsampling API on synthetic grayscale coefficient data only. They do not establish visual quality equivalence, color-plane correctness, mask alignment, or end-to-end page-rendering gains. Keep production integration gated on representative real DjVu documents and output comparisons.
