@@ -22,5 +22,5 @@ jobs:
           mkdir -p /tmp/go-djvu-consumer
           cd /tmp/go-djvu-consumer
           go mod init example.com/go-djvu-consumer
-          go get github.com/jilieryuyi/go-djvu@v0.0.0-20261223010655-effe2bd9bb4b
+          go get github.com/jilieryuyi/go-djvu@v0.0.0-20261223010759-76832d4d556f
           cat go.sum
