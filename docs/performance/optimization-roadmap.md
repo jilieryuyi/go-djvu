@@ -25,12 +25,12 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 | PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Implemented; correctness/race/vet passed, benchmark comparison pending |
 | PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Pending |
 | PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Implemented; reference tests passed, race/vet passed, benchmark comparison pending |
-| PERF-008 | Bitmap Dilate | Evaluate row/byte-oriented dilation against the current pixel loop; preserve 4-connected semantics and row padding. | P3 | Implemented; reference tests added; awaiting user local validation and benchmark |
+| PERF-008 | Bitmap Dilate | Replace per-pixel dilation with packed-row operations while preserving 4-connected semantics and padding behavior. | P3 | Implemented; reference tests, full tests, race, and vet passed; measured ~5.52x faster on the recorded benchmark |
 | PERF-009 | End-to-end | Add/extend benchmarks for Parse, BZZ, JB2, IW44, Compose and RenderPageImage using valid representative fixtures. | P2 | Pending |
 
 ## Benchmark and result log
 
-No before/after performance claims have been established by this roadmap yet. Record each measurement here with Go version, OS/architecture, benchmark command, input dimensions/fixture, and results.
+Record each measurement here with Go version, OS/architecture, benchmark command, input dimensions/fixture, and results. PERF-008 now has comparable before/after results from the same reported machine.
 
 ### PERF-001
 
@@ -133,4 +133,8 @@ No before/after performance claims have been established by this roadmap yet. Re
 - Each output byte combines the source byte, its horizontal bit neighbors (including cross-byte carries), and the corresponding bytes from the preceding/following rows.
 - The final partial byte is masked during expansion so padding bits cannot bleed into valid pixels; original padding bits remain preserved as in the pixel-reference behavior.
 - Added reference-equivalence tests across boundary widths, multiple heights, deliberately set padding bits, source immutability, independent result storage, and empty dimensions.
-- Awaiting user local go test, race, vet, and BenchmarkBitmapDilate results; no performance claim yet.
+- User-reported validation after the change: `go test ./...`, `go test -race ./...`, and `go vet ./...` all passed.
+- Same-machine benchmark comparison (Windows/amd64, Intel Xeon Gold 6230R): 6,764,247 ns/op before and 1,224,584 ns/op after, approximately 5.52x faster / 81.9% lower time. Allocation results: 245,808 B/op and 2 allocs/op before; 245,815 B/op and 2 allocs/op after. The 7-byte difference is negligible; allocation count is unchanged.
+- Benchmark command: `go test -run '^
+ -bench '^BenchmarkBitmapDilate
+ -benchmem ./...`.
