@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-
 )
 
 // File is a parsed DjVu document (single-page DJVU or bundled DJVM).
@@ -25,12 +24,21 @@ var (
 	ErrNoPages           = errors.New("djvu document has no pages")
 	ErrPageIndex         = errors.New("page index out of range")
 	ErrUnsupportedForm   = errors.New("unsupported DjVu FORM type")
+	ErrDIRMComponentCount = errors.New("DIRM component count does not match bundled FORM count")
 )
 
+// Parse reads and parses a DjVu document. Input is bounded by MaxDocumentBytes
+// because the parser retains the complete source buffer for zero-copy chunks.
 func Parse(src io.Reader) (*File, error) {
-	data, err := io.ReadAll(src)
+	if src == nil {
+		return nil, ErrParameterRequired
+	}
+	data, err := io.ReadAll(io.LimitReader(src, MaxDocumentBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if int64(len(data)) > MaxDocumentBytes {
+		return nil, ErrDocumentTooLarge
 	}
 	if len(data) == 0 {
 		return nil, ErrParameterRequired
@@ -156,12 +164,12 @@ func collectSubForms(root *Chunk) []*Chunk {
 }
 
 func (f *File) parseBundledComponents(comps []DirmComponent, subForms []*Chunk) error {
+	if len(comps) != len(subForms) {
+		return fmt.Errorf("%w: directory has %d entries, container has %d FORM chunks",
+			ErrDIRMComponentCount, len(comps), len(subForms))
+	}
 	for i, entry := range comps {
-		if i >= len(subForms) {
-			break
-		}
-		ch := subForms[i]
-		if err := f.ingestBundledForm(i, entry.ID, entry.Kind, ch); err != nil {
+		if err := f.ingestBundledForm(i, entry.ID, entry.Kind, subForms[i]); err != nil {
 			return err
 		}
 	}
@@ -273,7 +281,6 @@ func (f *File) PageDPI(i int) float64 {
 	}
 	return float64(p.Info.DPI)
 }
-
 
 // GetExt returns the canonical filename extension.
 func (f *File) GetExt() string { return "djvu" }
