@@ -18,10 +18,10 @@ Benchmark inputs should include small and large dimensions, odd widths, non-zero
 
 | ID | Area | Candidate / work item | Priority | Status |
 |---|---|---|---|---|
-| PERF-001 | Benchmarks | Establish synthetic benchmarks for rotation, Pixmap scaling/conversion, Bitmap Blit and Dilate; add decoder/page benchmarks only when valid fixtures are available. | P0 | In progress |
-| PERF-002 | Rotation | Replace per-pixel `image.Image.At` / `Set` calls in 180° and 90° rotations with stride-aware RGBA byte copies. Preserve non-zero source bounds and pixel orientation. | P1 | Pending |
+| PERF-001 | Benchmarks | Establish synthetic benchmarks for rotation, Pixmap scaling/conversion, Bitmap Blit and Dilate; add decoder/page benchmarks only when valid fixtures are available. | P0 | Partial — synthetic benchmarks added; execution/baseline still pending |
+| PERF-002 | Rotation | Replace per-pixel `image.Image.At` / `Set` calls in 180° and 90° rotations with stride-aware RGBA byte copies. Preserve non-zero source bounds and pixel orientation. | P1 | Implemented; tests added, validation pending |
 | PERF-003 | Compose | Profile mask compositing; precompute row/column coordinate mapping and avoid repeated `Bitmap.Get` overhead where it measurably helps. | P1 | Pending |
-| PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Pending |
+| PERF-004 | Pixmap scaling | Remove avoidable intermediate RGBA allocations/copies in `scalePixmap`; preserve the current resampling algorithm and output. | P1 | Implemented; reference-equivalence tests added, validation pending |
 | PERF-005 | Image conversion | Add direct fast paths for common `*image.RGBA` / `*image.NRGBA` inputs in `pixmapFromImage`, retaining a generic fallback. | P2 | Pending |
 | PERF-006 | Render DPI | Investigate using IW44 subsampling for reduced-DPI rendering before full-resolution reconstruction. Verify output quality and dimensions against the existing path. | P1 | Pending |
 | PERF-007 | Bitmap Blit | Optimize packed-bit OR blitting by bytes/words, including clipped edges and unaligned offsets. | P2 | Pending |
@@ -37,3 +37,16 @@ No before/after performance claims have been established by this roadmap yet. Re
 - Status: in progress.
 - Initial benchmark suite is being added for synthetic image/bitmap operations.
 - Decoder and full-page benchmarks remain pending until suitable valid fixtures are identified.
+
+### PERF-002 — direct RGBA rotation
+
+- Replaced per-pixel `At`/`Set` calls with direct 4-byte copies using source and destination strides.
+- Added coverage for 180°, clockwise 90°, counter-clockwise 90°, and non-zero source bounds.
+- CI/test execution and benchmark comparison have not yet been observed; do not treat the item as fully validated.
+
+### PERF-004 — direct Pixmap scaling buffers
+
+- The BiLinear scaler now reads directly from the source Pixmap backing bytes and writes directly to the destination Pixmap backing bytes.
+- This removes the source `ToRGBA` copy, temporary destination RGBA allocation, and final copy-back.
+- Added a pixel-for-pixel test against the previous RGBA reference path.
+- CI/test execution and benchmark comparison have not yet been observed.
