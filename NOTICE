@@ -1,0 +1,14 @@
+Third-party notices
+===================
+
+go-djvu contains original DjVu parsing, decoding, and rendering code.
+
+Third-party dependency notices
+------------------------------
+
+- golang.org/x/image: this module uses packages from the Go image extensions
+  project. The dependency's own license and notices remain applicable.
+  See https://github.com/golang/image/blob/master/LICENSE and the module
+  version selected by go.mod.
+
+No third-party DjVu implementation is intentionally bundled by this module.
